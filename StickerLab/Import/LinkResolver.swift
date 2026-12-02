@@ -55,6 +55,15 @@ enum LinkResolver {
             }
         }
 
+        if TwitterExtractor.handles(url) {
+            do {
+                let medias = try await TwitterExtractor.resolve(url)
+                if !medias.isEmpty { return ResolvedLink(title: nil, medias: medias) }
+            } catch {
+                errors.append("X: \(error.localizedDescription)")
+            }
+        }
+
         if CobaltClient.isConfigured {
             do {
                 let medias = try await CobaltClient.resolve(url)
@@ -74,7 +83,7 @@ enum LinkResolver {
         var message = "Nessun media trovato in questo link."
         if !errors.isEmpty { message += "\n\n" + errors.joined(separator: "\n") }
         if !CobaltClient.isConfigured {
-            message += "\n\nSuggerimento: configura un server cobalt nelle Impostazioni per Instagram, TikTok, X…"
+            message += "\n\nSuggerimento: configura un server cobalt nelle Impostazioni per Instagram, TikTok, Reddit…"
         }
         message += "\nPuoi anche aprire il link nel browser integrato e scegliere i media a mano."
         throw AppError(message)

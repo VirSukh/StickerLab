@@ -26,6 +26,9 @@ enum CobaltClient {
             "videoQuality": "720",
             "downloadMode": "auto",
             "filenameStyle": "basic",
+            // X "GIFs" are really MP4s. Converting them to .gif on the server is very
+            // slow and makes huge files: we take the MP4 and decode it ourselves.
+            "convertGif": false,
         ])
         let (data, _) = try await Downloader.session.data(for: request)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {

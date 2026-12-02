@@ -62,7 +62,7 @@ struct SettingsView: View {
             } header: {
                 Text("Server cobalt (facoltativo)")
             } footer: {
-                Text("Con un tuo server cobalt l'app estrae media anche da Instagram, TikTok, X, Reddit, Tumblr e altri. Pinterest e 7TV funzionano anche senza.")
+                Text("Con un tuo server cobalt l'app estrae media anche da Instagram, TikTok, Reddit, Tumblr e altri. Pinterest, X e 7TV funzionano anche senza.")
             }
             .glassRows()
 

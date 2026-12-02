@@ -74,7 +74,7 @@ struct ImportView: View {
             } header: {
                 Text("Da link")
             } footer: {
-                Text("Pinterest (foto, GIF, video, pin.it), 7TV (emote, set, utenti), link diretti e pagine con anteprima. Con un server cobalt configurato anche Instagram, TikTok, X, Reddit…")
+                Text("Pinterest (foto, GIF, video, pin.it), X/Twitter (foto, GIF, video), 7TV (emote, set, utenti), link diretti e pagine con anteprima. Con un server cobalt configurato anche Instagram, TikTok, Reddit…")
             }
             .glassRows()
 

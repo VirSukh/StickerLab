@@ -1,3 +1,7 @@
+## 1.4.1
+- Link di X/Twitter molto più veloci: foto, GIF e video arrivano direttamente da X, senza server cobalt
+- Le GIF di X tramite cobalt non vengono più convertite sul server (prima potevano servire minuti)
+
 ## 1.4.0
 - Nuova scheda Effetti nell'editor: olografico, glitter, retino bianco e nero e retino a colori
 - Brillio animato: il riflesso olografico scorre e i brillantini scintillano, anche su foto fisse
