@@ -1,3 +1,8 @@
+## 1.5.0
+- Nuova fonte X nella scheda Emote: cerca le GIF di X, guardale muoversi nella griglia e toccale per farne sticker
+- Serve l'accesso a X (meglio un account secondario); puoi uscire da Impostazioni → X
+- Cambiando fonte mentre una ricerca è in corso, la lista non resta più vuota
+
 ## 1.4.1
 - Link di X/Twitter molto più veloci: foto, GIF e video arrivano direttamente da X, senza server cobalt
 - Le GIF di X tramite cobalt non vengono più convertite sul server (prima potevano servire minuti)

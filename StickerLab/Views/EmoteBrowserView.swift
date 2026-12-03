@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Emote tab: 7TV and FrankerFaceZ, with categories, search, multi-select and long-press quick save.
+/// Emote tab: 7TV, FrankerFaceZ, GIPHY and X GIFs, with categories, search, multi-select and long-press quick save.
 struct EmoteBrowserView: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var store: PackStore
@@ -18,6 +18,10 @@ struct EmoteBrowserView: View {
     @State private var notice: String?
     @State private var selecting = false
     @State private var selected: [EmoteItem] = []
+    /// Identifies the current list: answers for an older one are dropped.
+    @State private var requestID = 0
+    @State private var needsXLogin = false
+    @State private var showXLogin = false
 
     private var packName: String {
         activeQuery.isEmpty ? "\(source.label) \(category.label)" : activeQuery
@@ -56,25 +60,34 @@ struct EmoteBrowserView: View {
                         if source.isGiphy && !GiphyAPI.isConfigured {
                             Button("Impostazioni") { app.selectedTab = .settings }.glassButton(prominent: true)
                         }
+                        if source == .x && needsXLogin {
+                            Button("Accedi a X") { showXLogin = true }.glassButton(prominent: true)
+                        }
                     }
                 }
                 .padding(32)
                 .glassCard(cornerRadius: 28)
                 .padding()
             } else if !loading && emotes.isEmpty {
-                Text("Nessuna emote trovata.").foregroundStyle(.secondary).padding(32)
+                Text(source == .x ? "Nessuna GIF trovata." : "Nessuna emote trovata.").foregroundStyle(.secondary).padding(32)
             }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: source == .x ? 150 : 96), spacing: 12)], spacing: 16) {
                 ForEach(emotes) { emote in
                     EmoteCell(emote: emote, selected: selected.contains(emote))
                         .onTapGesture { tap(emote) }
                         .contextMenu {
                             QuickSaveMenu(media: emote.remote, newPackName: packName, store: store, app: app)
                         } preview: {
-                            RemoteAnimatedImage(url: emote.previewURL)
-                                .frame(width: 220, height: 220)
-                                .padding()
+                            Group {
+                                if emote.remote.kind == .video {
+                                    XGifPreview(emote: emote)
+                                } else {
+                                    RemoteAnimatedImage(url: emote.previewURL)
+                                }
+                            }
+                            .frame(width: 220, height: 220)
+                            .padding()
                         }
                         .onAppear {
                             if emote.id == emotes.last?.id { Task { await loadMore() } }
@@ -86,10 +99,22 @@ struct EmoteBrowserView: View {
             if loading { ProgressView().padding() }
         }
         .appBackground()
+        .background(alignment: .top) {
+            // X's search page has to be on screen to load: it stays behind the black background.
+            if source == .x {
+                WebViewContainer(webView: XGifSearch.shared.webView)
+                    .frame(width: 390, height: 1200)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .sheet(isPresented: $showXLogin) {
+            XLoginView { Task { await reload() } }
+        }
         .keyboardDismissButton()
         .navigationTitle(activeQuery.isEmpty ? "Emote · \(category.label)" : "Emote · \(activeQuery)")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Cerca emote")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: source == .x ? "Cerca GIF su X" : "Cerca emote")
         .onSubmit(of: .search) { Task { await reload() } }
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
@@ -123,8 +148,11 @@ struct EmoteBrowserView: View {
             }
         }
         .onChange(of: source) { newSource in
-            if !newSource.categories.contains(category) { category = .top }
-            Task { await reload() }
+            if newSource.categories.contains(category) {
+                Task { await reload() }
+            } else {
+                category = newSource.categories[0] // reloads
+            }
         }
         .onChange(of: filter) { _ in Task { await reload() } }
         .onChange(of: category) { _ in Task { await reload() } }
@@ -158,7 +186,7 @@ struct EmoteBrowserView: View {
                 .padding(.vertical, 4)
             }
         }
-        .opacity(activeQuery.isEmpty ? 1 : 0.5)
+        .opacity(activeQuery.isEmpty || source == .x ? 1 : 0.5)
     }
 
     private func tap(_ emote: EmoteItem) {
@@ -179,6 +207,9 @@ struct EmoteBrowserView: View {
         emotes = []
         hasMore = false
         notice = nil
+        errorMessage = nil
+        needsXLogin = false
+        requestID += 1
         await fetch()
     }
 
@@ -197,18 +228,19 @@ struct EmoteBrowserView: View {
     }
 
     private func fetch() async {
-        guard !loading else { return }
+        let id = requestID
         loading = true
-        defer { loading = false }
+        defer { if id == requestID { loading = false } }
         let requestedSource = source
         do {
             var result: [EmoteItem]
+            let more: Bool
             switch requestedSource {
             case .sevenTV:
                 let searchCategory: SevenTVAPI.Category = activeQuery.isEmpty ? category.sevenTV : .top
                 let response = try await SevenTVAPI.search(activeQuery, page: page, category: searchCategory, filter: filter)
                 result = response.emotes.map(\.item)
-                hasMore = emotes.count + result.count < response.total && !result.isEmpty
+                more = emotes.count + result.count < response.total && !result.isEmpty
             case .ffz:
                 let ffzCategory: BrowseCategory = activeQuery.isEmpty ? category : .top
                 // Show the cached list right away; the network answer replaces it when it arrives.
@@ -220,28 +252,37 @@ struct EmoteBrowserView: View {
                 }
                 let response = try await FrankerFaceZAPI.search(activeQuery, page: page, category: ffzCategory)
                 result = applyFilter(response.emotes)
-                hasMore = response.hasMore
-                if page == 1 { emotes = [] }
+                more = response.hasMore
+                if page == 1, id == requestID { emotes = [] }
             case .giphyGifs, .giphyStickers:
                 let response = try await GiphyAPI.search(activeQuery, page: page, stickers: requestedSource == .giphyStickers)
                 result = response.emotes
-                hasMore = response.hasMore
+                more = response.hasMore
+            case .x:
+                let response = try await XGifSearch.shared.search(activeQuery, page: page, latest: category == .new)
+                result = response.emotes
+                more = response.hasMore
             }
-            guard requestedSource == source else { return }
+            guard id == requestID else { return }
+            hasMore = more
             let existing = Set(emotes.map(\.id))
             emotes.append(contentsOf: result.filter { !existing.contains($0.id) })
             errorMessage = nil
         } catch {
-            guard requestedSource == source else { return }
+            guard id == requestID, !(error is CancellationError) else { return }
+            needsXLogin = error is XGifError
             // 7TV's search sometimes fails on their side (LOAD_ERROR) while sets still work.
             if requestedSource == .sevenTV, page == 1,
                let global = try? await SevenTVAPI.setEmotes(id: "global"), !global.emotes.isEmpty {
+                guard id == requestID else { return }
                 emotes = applyFilter(global.emotes.map(\.item))
                 hasMore = false
                 notice = "La ricerca di 7TV è momentaneamente fuori servizio (problema dei loro server). Intanto ecco le emote globali; prova anche FrankerFaceZ."
                 errorMessage = nil
             } else {
-                errorMessage = "Impossibile caricare le emote.\n\(error.localizedDescription)"
+                errorMessage = requestedSource == .x
+                    ? error.localizedDescription
+                    : "Impossibile caricare le emote.\n\(error.localizedDescription)"
             }
         }
     }
@@ -253,7 +294,7 @@ struct EmoteCell: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            RemoteAnimatedImage(url: emote.previewURL)
+            preview
                 .padding(12)
                 .aspectRatio(1, contentMode: .fit)
                 .glassCard(cornerRadius: 22, tint: selected ? .accentColor : nil, interactive: true)
@@ -264,6 +305,15 @@ struct EmoteCell: View {
                     }
                 }
             Text(emote.name).font(.caption2).lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        if emote.remote.kind == .video {
+            XGifPreview(emote: emote)
+        } else {
+            RemoteAnimatedImage(url: emote.previewURL)
         }
     }
 }

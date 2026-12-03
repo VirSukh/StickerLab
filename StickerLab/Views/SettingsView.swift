@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var showWhatsNew = false
     @State private var testResult: String?
     @State private var testing = false
+    @State private var xLoggedIn = false
+    @State private var showXLogin = false
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -101,6 +103,28 @@ struct SettingsView: View {
             .glassRows()
 
             Section {
+                if xLoggedIn {
+                    Button(role: .destructive) {
+                        Task {
+                            await XGifSearch.logOut()
+                            xLoggedIn = await XGifSearch.isLoggedIn()
+                        }
+                    } label: {
+                        Label("Esci da X", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                } else {
+                    Button { showXLogin = true } label: {
+                        Label("Accedi a X", systemImage: "person.crop.circle")
+                    }
+                }
+            } header: {
+                Text("X")
+            } footer: {
+                Text("Serve per la fonte X nella scheda Emote. L'app usa il tuo account per cercare: X vieta le raccolte automatiche e potrebbe limitarlo, quindi meglio un account secondario.")
+            }
+            .glassRows()
+
+            Section {
                 if app.importLog.isEmpty {
                     Text("Ancora nessuna importazione in questa sessione.")
                         .font(.caption)
@@ -141,6 +165,8 @@ struct SettingsView: View {
         .keyboardDismissButton()
         .navigationTitle("Impostazioni")
         .sheet(isPresented: $showWhatsNew) { WhatsNewView() }
+        .sheet(isPresented: $showXLogin) { XLoginView { xLoggedIn = true } }
+        .onAppear { Task { xLoggedIn = await XGifSearch.isLoggedIn() } }
     }
 
     private func test() async {

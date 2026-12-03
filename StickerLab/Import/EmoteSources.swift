@@ -16,7 +16,7 @@ extension SevenTVEmote {
 }
 
 enum EmoteSource: String, CaseIterable, Identifiable {
-    case sevenTV, ffz, giphyGifs, giphyStickers
+    case sevenTV, ffz, giphyGifs, giphyStickers, x
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -24,13 +24,14 @@ enum EmoteSource: String, CaseIterable, Identifiable {
         case .ffz: return "FFZ"
         case .giphyGifs: return "GIF"
         case .giphyStickers: return "Sticker"
+        case .x: return "X"
         }
     }
     var isGiphy: Bool { self == .giphyGifs || self == .giphyStickers }
     var categories: [BrowseCategory] {
         switch self {
         case .sevenTV: return BrowseCategory.allCases
-        case .ffz: return [.top, .new]
+        case .ffz, .x: return [.top, .new]
         case .giphyGifs, .giphyStickers: return [.trendingDay]
         }
     }
