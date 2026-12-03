@@ -19,8 +19,19 @@ final class XGifSearch: NSObject {
     private var pending: [EmoteItem] = []
     private var lastArrival = Date.distantPast
     private var generation = 0
-    private var currentQuery = ""
-    private var currentLatest = false
+    /// Load of the current search; its data is accepted once the page has replaced the previous one.
+    private var currentLoad: WKNavigation?
+    private var accepting = false
+    private var answers = 0
+    private var posts = 0
+    private var lastStatus = 0
+
+    /// Why the last search found nothing.
+    var report: String {
+        if answers == 0 { return "X non ha mandato risultati." }
+        if lastStatus != 200 { return "X ha risposto con l'errore \(lastStatus)." }
+        return "X ha risposto \(answers) volte (\(posts) post), ma senza GIF."
+    }
     private var rateLimited = false
     private var loadError: Error?
 
@@ -65,9 +76,10 @@ final class XGifSearch: NSObject {
 
     // MARK: Search
 
-    /// "card_name:animated_gif" only covers the last week, so popular results also match the word "gif".
-    private static func searchQuery(_ text: String, latest: Bool) -> String {
-        let filter = latest ? "card_name:animated_gif" : "(gif OR card_name:animated_gif) filter:media"
+    /// "card_name:animated_gif" alone is not reliable (at best it covers the last week),
+    /// so posts with the word "gif" and any media match too; only GIFs are kept.
+    private static func searchQuery(_ text: String) -> String {
+        let filter = "(gif OR card_name:animated_gif) filter:media"
         return text.isEmpty ? filter : "\(text) \(filter)"
     }
 
@@ -82,20 +94,22 @@ final class XGifSearch: NSObject {
             seen = []
             pending = []
             lastArrival = .distantPast
-            currentQuery = Self.searchQuery(text.trimmed, latest: latest)
-            currentLatest = latest
+            accepting = false
+            answers = 0
+            posts = 0
+            lastStatus = 0
             var components = URLComponents(string: "https://x.com/search")!
             components.queryItems = [
-                URLQueryItem(name: "q", value: currentQuery),
+                URLQueryItem(name: "q", value: Self.searchQuery(text.trimmed)),
                 URLQueryItem(name: "src", value: "typed_query"),
                 URLQueryItem(name: "f", value: latest ? "live" : "top"),
             ]
-            webView.load(URLRequest(url: components.url!))
+            currentLoad = webView.load(URLRequest(url: components.url!))
         }
 
         let start = Date()
         var lastScroll = page == 1 ? Date() : Date.distantPast
-        while Date().timeIntervalSince(start) < 20 {
+        while Date().timeIntervalSince(start) < 30 {
             if !pending.isEmpty {
                 // Wait a moment for the rest of the batch.
                 if Date().timeIntervalSince(lastArrival) > 0.8 { break }
@@ -125,8 +139,13 @@ final class XGifSearch: NSObject {
 
     private func receive(_ body: [String: Any]) {
         // Ignore answers that belong to a previous search.
-        guard body["q"] as? String == currentQuery, (body["live"] as? Bool ?? false) == currentLatest else { return }
-        if body["status"] as? Int == 429 { rateLimited = true }
+        guard accepting else { return }
+        if let status = body["status"] as? Int, status != 0 {
+            answers += 1
+            posts += body["posts"] as? Int ?? 0
+            lastStatus = status
+            if status == 429 { rateLimited = true }
+        }
         for entry in body["items"] as? [[String: String]] ?? [] {
             guard let id = entry["id"], seen.insert(id).inserted,
                   let url = entry["mp4"].flatMap(URL.init(string:)), Self.isMediaHost(url),
@@ -158,12 +177,9 @@ final class XGifSearch: NSObject {
     private static let script = """
     (function() {
       var sent = {};
-      function post(items, status) {
+      function post(items, status, posts) {
         try {
-          var p = new URLSearchParams(location.search);
-          window.webkit.messageHandlers.xgifs.postMessage({
-            q: p.get('q') || '', live: p.get('f') === 'live', items: items, status: status || 0
-          });
+          window.webkit.messageHandlers.xgifs.postMessage({ items: items, status: status || 0, posts: posts || 0 });
         } catch (e) {}
       }
       function gifID(u) {
@@ -196,12 +212,9 @@ final class XGifSearch: NSObject {
       }
       function handle(url, status, body) {
         if (!/SearchTimeline/.test(url || '')) return;
-        if (status === 429) { post([], 429); return; }
-        try {
-          var out = [];
-          walk(JSON.parse(body), '', out, 0);
-          if (out.length) post(out);
-        } catch (e) {}
+        var out = [];
+        try { walk(JSON.parse(body), '', out, 0); } catch (e) {}
+        post(out, status, ((body || '').match(/"full_text"/g) || []).length);
       }
       var open = XMLHttpRequest.prototype.open;
       XMLHttpRequest.prototype.open = function(method, url) {
@@ -257,8 +270,12 @@ extension XGifSearch: WKScriptMessageHandler {
 }
 
 extension XGifSearch: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if navigation === currentLoad { accepting = true }
+    }
+
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        // Replaced by a newer load: not a real error.
-        if (error as NSError).code != NSURLErrorCancelled { loadError = error }
+        // A load replaced by a newer one is not a real error.
+        if navigation === currentLoad, (error as NSError).code != NSURLErrorCancelled { loadError = error }
     }
 }

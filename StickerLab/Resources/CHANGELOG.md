@@ -1,3 +1,6 @@
+## 1.5.1
+- GIF di X: nuova ricerca per "Nuove", che poteva non mostrare risultati
+
 ## 1.5.0
 - Nuova fonte X nella scheda Emote: cerca le GIF di X, guardale muoversi nella griglia e toccale per farne sticker
 - Serve l'accesso a X (meglio un account secondario); puoi uscire da Impostazioni → X

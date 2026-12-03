@@ -69,7 +69,9 @@ struct EmoteBrowserView: View {
                 .glassCard(cornerRadius: 28)
                 .padding()
             } else if !loading && emotes.isEmpty {
-                Text(source == .x ? "Nessuna GIF trovata." : "Nessuna emote trovata.").foregroundStyle(.secondary).padding(32)
+                Text(source == .x ? "Nessuna GIF trovata.\n\(XGifSearch.shared.report)" : "Nessuna emote trovata.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary).padding(32)
             }
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: source == .x ? 150 : 96), spacing: 12)], spacing: 16) {
