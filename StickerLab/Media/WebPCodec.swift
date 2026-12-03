@@ -90,16 +90,23 @@ enum WebPCodec {
             var frames: [CGImage] = []
             var durations: [Double] = []
             var previous: Int32 = 0
-            while WebPAnimDecoderHasMoreFrames(decoder) != 0 && frames.count < maxFrames {
+            // Long animations: keep one frame every `step`, so the whole length is covered.
+            let step = maxFrames > 1 ? max(1, (Int(info.frame_count) + maxFrames - 1) / maxFrames) : 1
+            var index = 0
+            while WebPAnimDecoderHasMoreFrames(decoder) != 0 && index < step * maxFrames {
                 var buffer: UnsafeMutablePointer<UInt8>?
                 var timestamp: Int32 = 0
                 guard WebPAnimDecoderGetNext(decoder, &buffer, &timestamp) != 0, let buffer else { break }
-                if let image = ImageUtils.image(rgba: buffer, width: width, height: height) {
+                let delay = Double(timestamp - previous) / 1000
+                let duration = delay < 0.02 ? 0.1 : delay
+                if index % step == 0, let image = ImageUtils.image(rgba: buffer, width: width, height: height) {
                     frames.append(image)
-                    let duration = Double(timestamp - previous) / 1000
-                    durations.append(duration < 0.02 ? 0.1 : duration)
+                    durations.append(duration)
+                } else if step > 1, !durations.isEmpty {
+                    durations[durations.count - 1] += duration
                 }
                 previous = timestamp
+                index += 1
             }
             guard !frames.isEmpty else { return nil }
             return DecodedMedia(frames: frames, durations: durations)

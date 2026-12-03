@@ -126,7 +126,7 @@ final class AppState: ObservableObject {
             }
             guard let pack = target else { return }
 
-            let data = try await StickerPipeline.makeDefaultSticker(from: item, animated: pack.animated)
+            let data = try await StickerPipeline.makeFullLengthSticker(from: item, animated: pack.animated)
             let emojis = EmojiParser.parse(UserDefaults.standard.string(forKey: "defaultEmoji") ?? "😀")
             try store.addSticker(data: data, animated: pack.animated, emojis: emojis, source: item.sourceURL, to: pack.id)
             preferredPackID = pack.id

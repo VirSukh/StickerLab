@@ -69,11 +69,11 @@ enum StickerPipeline {
         return frames.isEmpty ? source : DecodedMedia(frames: frames, durations: durations)
     }
 
-    static func loadDefault(_ item: ImportItem) async throws -> DecodedMedia {
+    static func loadDefault(_ item: ImportItem, videoSeconds: Double = defaultVideoSeconds) async throws -> DecodedMedia {
         let url = item.fileURL
         if MediaDecoder.sniff(url) == .video {
             let duration = try await MediaDecoder.videoDuration(url)
-            return try await MediaDecoder.decodeVideo(url, start: 0, end: min(duration, defaultVideoSeconds))
+            return try await MediaDecoder.decodeVideo(url, start: 0, end: min(duration, videoSeconds))
         }
         return try await Task.detached(priority: .userInitiated) {
             try MediaDecoder.decodeImage(at: url)
@@ -85,6 +85,25 @@ enum StickerPipeline {
         let media = try await loadDefault(item)
         return try await Task.detached(priority: .userInitiated) {
             try makeSticker(from: media, settings: EditSettings(), animated: animated)
+        }.value
+    }
+
+    /// Quick save: the whole clip, up to WhatsApp's 10 s.
+    /// If it cannot fit in the size limit, it is shortened instead of failing.
+    static func makeFullLengthSticker(from item: ImportItem, animated: Bool) async throws -> Data {
+        guard animated else { return try await makeDefaultSticker(from: item, animated: false) }
+        let media = try await loadDefault(item, videoSeconds: StickerEncoder.maxDuration)
+        return try await Task.detached(priority: .userInitiated) { () throws -> Data in
+            var seconds = min(media.totalDuration, StickerEncoder.maxDuration)
+            while true {
+                do {
+                    let clip = media.limited(maxDuration: seconds)
+                    return try makeSticker(from: clip, settings: EditSettings(), animated: true)
+                } catch {
+                    guard seconds > 2 else { throw error }
+                    seconds *= 0.7
+                }
+            }
         }.value
     }
 

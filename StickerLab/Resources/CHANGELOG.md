@@ -1,3 +1,8 @@
+## 1.5.2
+- Salvataggio rapido: la GIF viene salvata per intero (fino ai 10 secondi ammessi da WhatsApp), non solo i primi 3
+- Le animazioni WebP molto lunghe non vengono più tagliate
+- Se una GIF è troppo pesante, il salvataggio rapido la accorcia invece di dare errore
+
 ## 1.5.1
 - GIF di X: nuova ricerca per "Nuove", che poteva non mostrare risultati
 

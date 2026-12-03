@@ -61,8 +61,9 @@ enum StickerEncoder {
                 data = try encode(stillAnimation(candidate.frames[0], total: candidate.totalDuration), quality: quality)
             }
             if data.count <= animatedLimit { return data }
-            // Far over the limit: skip an attempt to save time.
-            index += Double(data.count) / Double(animatedLimit) > 1.8 ? 2 : 1
+            // Far over the limit: skip an attempt to save time (but never the last one).
+            let skip = Double(data.count) / Double(animatedLimit) > 1.8 && index + 2 < attempts.count
+            index += skip ? 2 : 1
         }
         throw AppError("L'animazione è troppo pesante anche alla qualità minima: accorcia la durata.")
     }
