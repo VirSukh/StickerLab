@@ -218,7 +218,7 @@ final class XGifSearch: NSObject {
         url.scheme == "https" && (url.host ?? "").hasSuffix(".twimg.com")
     }
 
-    static func cleanTitle(_ text: String, fallback: String) -> String {
+    nonisolated static func cleanTitle(_ text: String, fallback: String) -> String {
         let title = text
             .replacingOccurrences(of: #"https?://\S+"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)

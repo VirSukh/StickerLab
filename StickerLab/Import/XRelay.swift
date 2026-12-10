@@ -142,7 +142,7 @@ enum XRelay {
         if result.items.isEmpty, page > 1 {
             struct More: Decodable { let added: Int }
             let more = try await call({
-                var post = try request("api/more", method: "POST")
+                let post = try request("api/more", method: "POST")
                 return post
             }, as: More.self)
             if more.added > 0 {
