@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage(CobaltClient.urlKey) private var cobaltURL = ""
     @AppStorage(CobaltClient.apiKeyKey) private var cobaltKey = ""
     @AppStorage(GiphyAPI.keyKey) private var giphyKey = ""
+    @AppStorage(BrowseCategory.xTimelineKey) private var xTimelineTab = ""
 
     @State private var showWhatsNew = false
     @State private var testResult: String?
@@ -117,10 +118,15 @@ struct SettingsView: View {
                         Label("Accedi a X", systemImage: "person.crop.circle")
                     }
                 }
+                LabeledContent("Scheda della Home") {
+                    TextField("Memes", text: $xTimelineTab)
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                }
             } header: {
                 Text("X")
             } footer: {
-                Text("Serve per la fonte X nella scheda Emote. L'app usa il tuo account per cercare: X vieta le raccolte automatiche e potrebbe limitarlo, quindi meglio un account secondario.")
+                Text("Serve per la fonte X nella scheda Emote. L'app usa il tuo account per cercare: X vieta le raccolte automatiche e potrebbe limitarlo, quindi meglio un account secondario. "Scheda della Home" è il nome di una scheda fissata nella tua Home di X (una lista, una community o un feed): le sue GIF e i suoi video compaiono nell'ultima categoria della fonte X.")
             }
             .glassRows()
 

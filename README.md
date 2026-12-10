@@ -12,7 +12,7 @@ App iOS per creare, modificare e fare il backup di pacchetti di sticker per What
   - **cobalt** (facoltativo, con un tuo server): Instagram, TikTok, X, Reddit…
   - **Browser integrato**: "Estrai da questa pagina" oppure "Media nella pagina".
 - **Emote**: 7TV e FrankerFaceZ (popolari, tendenza, nuove, ricerca), salvataggio rapido con pressione lunga.
-- **GIF di X**: ricerca nella scheda Emote, dopo l'accesso a X dentro l'app.
+- **GIF di X**: ricerca nella scheda Emote, dopo l'accesso a X dentro l'app; categoria con GIF e video di una scheda fissata nella tua Home di X (es. "Memes"), scaricabili anche in Galleria.
 - **Meme**: i modelli più usati di Imgflip, aperti nell'editor con testo sopra/sotto.
 - **Editor**: immagine (zoom, rotazione, specchio), più testi trascinabili con font da meme (Anton, Bangers, Permanent Marker, Luckiest Guy), disegno a mano (PencilKit), bordo sticker, rimozione sfondo (iOS 17+), taglio di GIF e video, emoji.
 - **Font**: inclusi con licenza libera (SIL OFL / Apache 2.0), licenze in `StickerLab/Resources/Fonts`.

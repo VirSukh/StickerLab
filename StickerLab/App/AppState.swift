@@ -1,4 +1,5 @@
 import SwiftUI
+import Photos
 
 enum AppTab: Hashable {
     case packs, importer, sevenTV, memes, settings
@@ -105,6 +106,27 @@ final class AppState: ObservableObject {
             alertMessage = "\(failures.count) elementi non scaricati.\n" + failures.prefix(5).joined(separator: "\n")
         }
         open(items, packName: packName)
+    }
+
+    /// Downloads the original file (video, GIF or picture) into Photos, unchanged.
+    func saveToGallery(_ media: RemoteMedia) async {
+        busyMessage = "Download…"
+        defer { busyMessage = nil }
+        do {
+            let file = try await Downloader.download(media)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard status == .authorized || status == .limited else {
+                throw AppError("Permesso negato: consenti l'accesso a Foto in Impostazioni → StickerLab.")
+            }
+            let isVideo = MediaDecoder.sniff(file) == .video
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetCreationRequest.forAsset().addResource(with: isVideo ? .video : .photo, fileURL: file, options: nil)
+            }
+            toast = isVideo ? "Video salvato in Galleria" : "Salvato in Galleria"
+        } catch {
+            alertMessage = "Salvataggio in Galleria non riuscito.\n\(error.localizedDescription)"
+        }
     }
 
     /// Long-press "quick save": download, convert with default framing and add to a pack, no editor.

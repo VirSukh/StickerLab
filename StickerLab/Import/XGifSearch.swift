@@ -26,11 +26,13 @@ final class XGifSearch: NSObject {
     private var posts = 0
     private var lastStatus = 0
 
+    private var timelineMode = false
+
     /// Why the last search found nothing.
     var report: String {
         if answers == 0 { return "X non ha mandato risultati." }
         if lastStatus != 200 { return "X ha risposto con l'errore \(lastStatus)." }
-        return "X ha risposto \(answers) volte (\(posts) post), ma senza GIF."
+        return "X ha risposto \(answers) volte (\(posts) post), ma senza \(timelineMode ? "GIF o video" : "GIF")."
     }
     private var rateLimited = false
     private var loadError: Error?
@@ -91,13 +93,7 @@ final class XGifSearch: NSObject {
         loadError = nil
 
         if page == 1 {
-            seen = []
-            pending = []
-            lastArrival = .distantPast
-            accepting = false
-            answers = 0
-            posts = 0
-            lastStatus = 0
+            resetResults(timeline: false)
             var components = URLComponents(string: "https://x.com/search")!
             components.queryItems = [
                 URLQueryItem(name: "q", value: Self.searchQuery(text.trimmed)),
@@ -106,7 +102,65 @@ final class XGifSearch: NSObject {
             ]
             currentLoad = webView.load(URLRequest(url: components.url!))
         }
+        return try await collect(page: page, generation: id)
+    }
 
+    /// GIFs and videos of a tab pinned on the user's X home (a list, a community or a custom timeline).
+    /// Page 1 opens the home and taps the tab; the following pages scroll it.
+    func timeline(tab: String, page: Int) async throws -> (emotes: [EmoteItem], hasMore: Bool) {
+        generation += 1
+        let id = generation
+        rateLimited = false
+        loadError = nil
+        if page == 1 {
+            resetResults(timeline: true)
+            currentLoad = webView.load(URLRequest(url: URL(string: "https://x.com/home")!))
+            try await selectTab(tab, generation: id)
+        }
+        return try await collect(page: page, generation: id)
+    }
+
+    private func resetResults(timeline: Bool) {
+        seen = []
+        pending = []
+        lastArrival = .distantPast
+        accepting = false
+        answers = 0
+        posts = 0
+        lastStatus = 0
+        timelineMode = timeline
+    }
+
+    /// Waits for the home tabs and taps the one named `tab`.
+    private func selectTab(_ tab: String, generation id: Int) async throws {
+        let argument = (try? JSONSerialization.data(withJSONObject: [tab]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let start = Date()
+        var tabsSeenAt: Date?
+        var found: [String] = []
+        while Date().timeIntervalSince(start) < 25 {
+            try await Task.sleep(nanoseconds: 700_000_000)
+            guard id == generation else { throw CancellationError() }
+            if let loadError { throw loadError }
+            if (webView.url?.path ?? "").contains("/login") { throw XGifError.needsLogin }
+            let answer = (try? await webView.evaluateJavaScript("window.__slSelectTab ? window.__slSelectTab(\(argument)[0]) : ''")) as? String ?? ""
+            guard id == generation else { throw CancellationError() }
+            if answer == "clicked" || answer == "selected" { return }
+            if answer.hasPrefix("missing:") {
+                found = answer.dropFirst("missing:".count).split(separator: "|").map(String.init)
+                if tabsSeenAt == nil { tabsSeenAt = Date() }
+                // The pinned tabs can appear a moment after "For you" and "Following".
+                if let seenAt = tabsSeenAt, Date().timeIntervalSince(seenAt) > 5 { break }
+            }
+        }
+        if found.isEmpty {
+            if await !Self.isLoggedIn() { throw XGifError.needsLogin }
+            throw AppError("La Home di X non si è caricata. Riprova.")
+        }
+        throw AppError("Non trovo la scheda \"\(tab)\" nella tua Home di X.\nSchede trovate: \(found.joined(separator: ", ")).\nPuoi cambiare il nome in Impostazioni → X.")
+    }
+
+    private func collect(page: Int, generation id: Int) async throws -> (emotes: [EmoteItem], hasMore: Bool) {
         let start = Date()
         var lastScroll = page == 1 ? Date() : Date.distantPast
         while Date().timeIntervalSince(start) < 30 {
@@ -150,10 +204,12 @@ final class XGifSearch: NSObject {
             guard let id = entry["id"], seen.insert(id).inserted,
                   let url = entry["mp4"].flatMap(URL.init(string:)), Self.isMediaHost(url),
                   let thumb = entry["thumb"].flatMap(URL.init(string:)), Self.isMediaHost(thumb) else { continue }
-            let title = Self.cleanTitle(entry["text"] ?? "")
+            let isVideo = entry["kind"] == "video"
+            let title = Self.cleanTitle(entry["text"] ?? "", fallback: isVideo ? "Video di X" : "GIF di X")
             let page = entry["page"].flatMap { $0.isEmpty ? nil : $0 } ?? "https://x.com/"
             let remote = RemoteMedia(url: url, previewURL: thumb, title: title, kind: .video, pageURL: page)
-            pending.append(EmoteItem(id: "x-\(id)", name: title, animated: true, previewURL: thumb, remote: remote))
+            let duration = isVideo ? (entry["ms"].flatMap(Double.init) ?? 0) / 1000 : nil
+            pending.append(EmoteItem(id: "x-\(id)", name: title, animated: true, previewURL: thumb, remote: remote, videoDuration: duration))
             lastArrival = Date()
         }
     }
@@ -162,21 +218,44 @@ final class XGifSearch: NSObject {
         url.scheme == "https" && (url.host ?? "").hasSuffix(".twimg.com")
     }
 
-    private static func cleanTitle(_ text: String) -> String {
+    private static func cleanTitle(_ text: String, fallback: String) -> String {
         let title = text
             .replacingOccurrences(of: #"https?://\S+"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .htmlUnescaped
             .trimmed
-        return title.isEmpty ? "GIF di X" : String(title.prefix(60))
+        return title.isEmpty ? fallback : String(title.prefix(60))
     }
 
     // MARK: Page script
 
     /// Reads the GIFs from the search answers (and, as a backup, from the page itself).
+    /// On the home it reads GIFs and videos of the pinned tab instead.
     private static let script = """
     (function() {
       var sent = {};
+      var tabReady = false, tabTime = 0;
+      function isSearch() { return location.pathname.indexOf('/search') === 0; }
+      // Search answers, or (on the home, once the pinned tab is open) anything but "For you" and "Following":
+      // lists, communities and custom feeds use different endpoints, so none is named here.
+      function wanted(url) {
+        url = String(url || '');
+        if (isSearch()) return /SearchTimeline/.test(url);
+        return tabReady && /\\/graphql\\//.test(url) && !/\\/(HomeTimeline|HomeLatestTimeline)\\b/.test(url);
+      }
+      function tabName(el) { return (el.innerText || el.textContent || '').trim(); }
+      window.__slSelectTab = function(name) {
+        var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+        if (!tabs.length) return '';
+        var target = name.trim().toLowerCase();
+        var tab = tabs.filter(function(t) { return tabName(t).toLowerCase() === target; })[0];
+        if (!tab) return 'missing:' + tabs.map(tabName).filter(Boolean).join('|');
+        if (tab.getAttribute('aria-selected') === 'true') { tabReady = true; return 'selected'; }
+        tabReady = true;
+        tabTime = Date.now();
+        tab.click();
+        return 'clicked';
+      };
       function post(items, status, posts) {
         try {
           window.webkit.messageHandlers.xgifs.postMessage({ items: items, status: status || 0, posts: posts || 0 });
@@ -186,15 +265,25 @@ final class XGifSearch: NSObject {
         var m = /tweet_video(?:_thumb)?\\/([A-Za-z0-9_-]+)/.exec(u || '');
         return m ? m[1] : null;
       }
-      function add(out, id, mp4, thumb, text, page) {
+      function add(out, id, mp4, thumb, text, page, kind, ms) {
         if (!id || sent[id]) return;
         sent[id] = 1;
         out.push({
           id: id,
           mp4: mp4 || 'https://video.twimg.com/tweet_video/' + id + '.mp4',
           thumb: thumb || 'https://pbs.twimg.com/tweet_video_thumb/' + id + '.jpg',
-          text: text || '', page: page || ''
+          text: text || '', page: page || '', kind: kind || 'gif', ms: String(ms || 0)
         });
+      }
+      function pageOf(node) {
+        return /^https:/.test(node.expanded_url || '') ? node.expanded_url.replace(/\\/(photo|video)\\/\\d+$/, '') : '';
+      }
+      // Up to 720p: enough for a sticker and much quicker to download.
+      function videoVariant(variants) {
+        var mp4 = (variants || []).filter(function(v) { return v && v.url && v.url.indexOf('.mp4') > 0; });
+        mp4.sort(function(a, b) { return (a.bitrate || 0) - (b.bitrate || 0); });
+        var fit = mp4.filter(function(v) { return (v.bitrate || 0) <= 2200000; });
+        return fit.length ? fit[fit.length - 1] : mp4[0];
       }
       function walk(node, text, out, depth) {
         if (!node || typeof node !== 'object' || depth > 60) return;
@@ -204,14 +293,19 @@ final class XGifSearch: NSObject {
           (node.video_info.variants || []).forEach(function(v) {
             if (v && v.url && v.url.indexOf('.mp4') > 0 && (!best || (v.bitrate || 0) > (best.bitrate || 0))) best = v;
           });
-          var page = /^https:/.test(node.expanded_url || '') ? node.expanded_url.replace(/\\/(photo|video)\\/\\d+$/, '') : '';
-          if (best) add(out, gifID(best.url), best.url, node.media_url_https, text, page);
+          if (best) add(out, gifID(best.url), best.url, node.media_url_https, text, pageOf(node), 'gif', 0);
+          return;
+        }
+        if (node.type === 'video' && node.video_info && !isSearch()) {
+          var video = videoVariant(node.video_info.variants);
+          var vid = node.id_str || node.media_key;
+          if (video && vid) add(out, 'v' + vid, video.url, node.media_url_https, text, pageOf(node), 'video', node.video_info.duration_millis);
           return;
         }
         for (var k in node) walk(node[k], text, out, depth + 1);
       }
       function handle(url, status, body) {
-        if (!/SearchTimeline/.test(url || '')) return;
+        if (!wanted(url)) return;
         var out = [];
         try { walk(JSON.parse(body), '', out, 0); } catch (e) {}
         post(out, status, ((body || '').match(/"full_text"/g) || []).length);
@@ -219,7 +313,7 @@ final class XGifSearch: NSObject {
       var open = XMLHttpRequest.prototype.open;
       XMLHttpRequest.prototype.open = function(method, url) {
         var request = this;
-        if (/SearchTimeline/.test(String(url))) {
+        if (wanted(url)) {
           request.addEventListener('load', function() {
             var type = request.responseType;
             var body = type === 'json' ? JSON.stringify(request.response)
@@ -234,7 +328,7 @@ final class XGifSearch: NSObject {
         window.fetch = function(input) {
           var url = String((input && input.url) || input);
           var promise = originalFetch.apply(this, arguments);
-          if (/SearchTimeline/.test(url)) {
+          if (wanted(url)) {
             promise.then(function(r) {
               var status = r.status;
               r.clone().text().then(function(t) { handle(url, status, t); }, function() {});
@@ -244,7 +338,8 @@ final class XGifSearch: NSObject {
         };
       }
       setInterval(function() {
-        if (location.pathname.indexOf('/search') !== 0) return;
+        // On the home, only once the pinned tab has replaced "For you".
+        if (!isSearch() && !(tabReady && Date.now() - tabTime > 1500)) return;
         var out = [];
         document.querySelectorAll('img[src*="tweet_video_thumb/"], video[src*="tweet_video/"], video[poster*="tweet_video_thumb/"]').forEach(function(el) {
           var id = gifID(el.poster) || gifID(el.src);

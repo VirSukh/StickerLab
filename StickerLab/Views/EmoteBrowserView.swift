@@ -69,7 +69,7 @@ struct EmoteBrowserView: View {
                 .glassCard(cornerRadius: 28)
                 .padding()
             } else if !loading && emotes.isEmpty {
-                Text(source == .x ? "Nessuna GIF trovata.\n\(XGifSearch.shared.report)" : "Nessuna emote trovata.")
+                Text(source == .x ? "\(category == .xTimeline ? "Nessuna GIF o video" : "Nessuna GIF") trovata.\n\(XGifSearch.shared.report)" : "Nessuna emote trovata.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary).padding(32)
             }
@@ -83,7 +83,7 @@ struct EmoteBrowserView: View {
                         } preview: {
                             Group {
                                 if emote.remote.kind == .video {
-                                    XGifPreview(emote: emote)
+                                    XGifPreview(emote: emote, play: true)
                                 } else {
                                     RemoteAnimatedImage(url: emote.previewURL)
                                 }
@@ -261,7 +261,9 @@ struct EmoteBrowserView: View {
                 result = response.emotes
                 more = response.hasMore
             case .x:
-                let response = try await XGifSearch.shared.search(activeQuery, page: page, latest: category == .new)
+                let response = activeQuery.isEmpty && category == .xTimeline
+                    ? try await XGifSearch.shared.timeline(tab: BrowseCategory.xTimelineName, page: page)
+                    : try await XGifSearch.shared.search(activeQuery, page: page, latest: category == .new)
                 result = response.emotes
                 more = response.hasMore
             }
@@ -306,8 +308,24 @@ struct EmoteCell: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, Color.accentColor).padding(4)
                     }
                 }
+                .overlay(alignment: .bottomLeading) {
+                    if let seconds = emote.videoDuration {
+                        Label(Self.time(seconds), systemImage: "play.fill")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.6), in: Capsule())
+                            .padding(8)
+                    }
+                }
             Text(emote.name).font(.caption2).lineLimit(1)
         }
+    }
+
+    static func time(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     @ViewBuilder

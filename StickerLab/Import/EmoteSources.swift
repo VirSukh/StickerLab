@@ -7,6 +7,8 @@ struct EmoteItem: Identifiable, Hashable {
     let animated: Bool
     let previewURL: URL
     let remote: RemoteMedia
+    /// Seconds, for X videos (shown as a still with the length; GIFs have none).
+    var videoDuration: Double? = nil
 }
 
 extension SevenTVEmote {
@@ -30,16 +32,23 @@ enum EmoteSource: String, CaseIterable, Identifiable {
     var isGiphy: Bool { self == .giphyGifs || self == .giphyStickers }
     var categories: [BrowseCategory] {
         switch self {
-        case .sevenTV: return BrowseCategory.allCases
-        case .ffz, .x: return [.top, .new]
+        case .sevenTV: return [.top, .trendingDay, .trendingWeek, .trendingMonth, .new]
+        case .ffz: return [.top, .new]
+        case .x: return [.top, .new, .xTimeline]
         case .giphyGifs, .giphyStickers: return [.trendingDay]
         }
     }
 }
 
 enum BrowseCategory: String, CaseIterable, Identifiable {
-    case top, trendingDay, trendingWeek, trendingMonth, new
+    case top, trendingDay, trendingWeek, trendingMonth, new, xTimeline
     var id: String { rawValue }
+    /// Settings key: name of the pinned tab on the user's X home ("Memes" by default).
+    static let xTimelineKey = "xTimelineTab"
+    static var xTimelineName: String {
+        let name = UserDefaults.standard.string(forKey: xTimelineKey)?.trimmed ?? ""
+        return name.isEmpty ? "Memes" : name
+    }
     var label: String {
         switch self {
         case .top: return "Popolari"
@@ -47,6 +56,7 @@ enum BrowseCategory: String, CaseIterable, Identifiable {
         case .trendingWeek: return "Tendenza settimana"
         case .trendingMonth: return "Tendenza mese"
         case .new: return "Nuove"
+        case .xTimeline: return BrowseCategory.xTimelineName
         }
     }
     var symbol: String {
@@ -56,6 +66,7 @@ enum BrowseCategory: String, CaseIterable, Identifiable {
         case .trendingWeek: return "chart.line.uptrend.xyaxis"
         case .trendingMonth: return "calendar"
         case .new: return "sparkles"
+        case .xTimeline: return "pin.fill"
         }
     }
     var sevenTV: SevenTVAPI.Category {
@@ -65,6 +76,7 @@ enum BrowseCategory: String, CaseIterable, Identifiable {
         case .trendingWeek: return .trendingWeek
         case .trendingMonth: return .trendingMonth
         case .new: return .new
+        case .xTimeline: return .top
         }
     }
 }

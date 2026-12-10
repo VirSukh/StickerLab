@@ -1,3 +1,9 @@
+## 1.5.3
+- Fonte X: nuova categoria con la scheda fissata nella tua Home di X (di base "Memes"), con GIF e video
+- I video mostrano la durata e si vedono muti nell'anteprima con pressione lunga; toccali per farne uno sticker (anche con l'audio originale)
+- Pressione lunga → "Scarica in Galleria": salva il file originale (video, GIF o immagine) in Foto
+- Il nome della scheda si cambia in Impostazioni → X
+
 ## 1.5.2
 - Salvataggio rapido: la GIF viene salvata per intero (fino ai 10 secondi ammessi da WhatsApp), non solo i primi 3
 - Le animazioni WebP molto lunghe non vengono più tagliate

@@ -47,14 +47,16 @@ struct LoopingVideo: UIViewRepresentable {
 }
 
 /// Still thumbnail with the GIF playing on top, only while on screen.
+/// Videos stay still in the grid (long and heavy) and play, muted, in the long-press preview.
 struct XGifPreview: View {
     let emote: EmoteItem
+    var play = false
     @State private var visible = false
 
     var body: some View {
         ZStack {
             RemoteAnimatedImage(url: emote.previewURL, placeholderSymbol: "play.rectangle.fill")
-            if visible { LoopingVideo(url: emote.remote.url) }
+            if visible && (play || emote.videoDuration == nil) { LoopingVideo(url: emote.remote.url) }
         }
         .onAppear { visible = true }
         .onDisappear { visible = false }

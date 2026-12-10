@@ -46,6 +46,12 @@ struct QuickSaveMenu: View {
         } label: {
             Label("Apri nell'editor", systemImage: "slider.horizontal.3")
         }
+
+        Button {
+            Task { await app.saveToGallery(media) }
+        } label: {
+            Label("Scarica in Galleria", systemImage: "square.and.arrow.down")
+        }
     }
 
     private func save(to packID: UUID?) {
