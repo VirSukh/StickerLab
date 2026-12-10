@@ -126,7 +126,7 @@ struct SettingsView: View {
             } header: {
                 Text("X")
             } footer: {
-                Text("Serve per la fonte X nella scheda Emote. L'app usa il tuo account per cercare: X vieta le raccolte automatiche e potrebbe limitarlo, quindi meglio un account secondario. "Scheda della Home" è il nome di una scheda fissata nella tua Home di X (una lista, una community o un feed): le sue GIF e i suoi video compaiono nell'ultima categoria della fonte X.")
+                Text("Serve per la fonte X nella scheda Emote. L'app usa il tuo account per cercare: X vieta le raccolte automatiche e potrebbe limitarlo, quindi meglio un account secondario. «Scheda della Home» è il nome di una scheda fissata nella tua Home di X (una lista, una community o un feed): le sue GIF e i suoi video compaiono nell'ultima categoria della fonte X.")
             }
             .glassRows()
 

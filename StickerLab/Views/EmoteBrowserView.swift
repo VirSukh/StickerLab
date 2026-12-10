@@ -261,9 +261,12 @@ struct EmoteBrowserView: View {
                 result = response.emotes
                 more = response.hasMore
             case .x:
-                let response = activeQuery.isEmpty && category == .xTimeline
-                    ? try await XGifSearch.shared.timeline(tab: BrowseCategory.xTimelineName, page: page)
-                    : try await XGifSearch.shared.search(activeQuery, page: page, latest: category == .new)
+                let response: (emotes: [EmoteItem], hasMore: Bool)
+                if activeQuery.isEmpty && category == .xTimeline {
+                    response = try await XGifSearch.shared.timeline(tab: BrowseCategory.xTimelineName, page: page)
+                } else {
+                    response = try await XGifSearch.shared.search(activeQuery, page: page, latest: category == .new)
+                }
                 result = response.emotes
                 more = response.hasMore
             }
