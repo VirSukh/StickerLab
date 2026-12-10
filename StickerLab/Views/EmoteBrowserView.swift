@@ -69,7 +69,7 @@ struct EmoteBrowserView: View {
                 .glassCard(cornerRadius: 28)
                 .padding()
             } else if !loading && emotes.isEmpty {
-                Text(source == .x ? "\(category == .xTimeline ? "Nessuna GIF o video" : "Nessuna GIF") trovata.\n\(XGifSearch.shared.report)" : "Nessuna emote trovata.")
+                Text(source == .x ? "Nessuna GIF o video trovato.\n\(XGifSearch.shared.report)" : "Nessuna emote trovata.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary).padding(32)
             }
@@ -116,7 +116,7 @@ struct EmoteBrowserView: View {
         .keyboardDismissButton()
         .navigationTitle(activeQuery.isEmpty ? "Emote · \(category.label)" : "Emote · \(activeQuery)")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: source == .x ? "Cerca GIF su X" : "Cerca emote")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: source == .x ? "Cerca GIF e video su X" : "Cerca emote")
         .onSubmit(of: .search) { Task { await reload() } }
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
@@ -221,6 +221,18 @@ struct EmoteBrowserView: View {
         await fetch()
     }
 
+    /// Your X server (Impostazioni → Server X). nil when it cannot be reached
+    /// (e.g. away from home without Tailscale): the app then asks X itself.
+    private func relayed(timeline: Bool) async throws -> (emotes: [EmoteItem], hasMore: Bool)? {
+        do {
+            if timeline { return try await XRelay.timeline(page: page) }
+            return try await XRelay.search(activeQuery, page: page, latest: category == .new)
+        } catch let error as URLError where error.code != .cancelled {
+            notice = "Server X non raggiungibile: uso X direttamente (più lento)."
+            return nil
+        }
+    }
+
     private func applyFilter(_ list: [EmoteItem]) -> [EmoteItem] {
         switch filter {
         case .all: return list
@@ -262,7 +274,10 @@ struct EmoteBrowserView: View {
                 more = response.hasMore
             case .x:
                 let response: (emotes: [EmoteItem], hasMore: Bool)
-                if activeQuery.isEmpty && category == .xTimeline {
+                let timeline = activeQuery.isEmpty && category == .xTimeline
+                if XRelay.isConfigured, let fromServer = try await relayed(timeline: timeline) {
+                    response = fromServer
+                } else if timeline {
                     response = try await XGifSearch.shared.timeline(tab: BrowseCategory.xTimelineName, page: page)
                 } else {
                     response = try await XGifSearch.shared.search(activeQuery, page: page, latest: category == .new)

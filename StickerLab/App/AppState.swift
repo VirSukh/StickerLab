@@ -16,6 +16,8 @@ struct ImportItem: Identifiable {
     /// Editing a sticker already in a pack: saving replaces it.
     var replacing: StickerRef?
     var emojis: [String]?
+    /// Sound of the sticker being edited.
+    var audioURL: URL?
 }
 
 struct StickerRef: Hashable {
@@ -150,10 +152,15 @@ final class AppState: ObservableObject {
 
             let data = try await StickerPipeline.makeFullLengthSticker(from: item, animated: pack.animated)
             let emojis = EmojiParser.parse(UserDefaults.standard.string(forKey: "defaultEmoji") ?? "😀")
-            try store.addSticker(data: data, animated: pack.animated, emojis: emojis, source: item.sourceURL, to: pack.id)
+            // A video's sound stays with the sticker (heard in the app, used for WhatsApp's sticker with sound).
+            var sound: URL?
+            if pack.animated, MediaDecoder.sniff(file) == .video {
+                sound = try? await StickerAudio.clip(file, start: 0, duration: StickerAudio.maxDuration)
+            }
+            try store.addSticker(data: data, animated: pack.animated, emojis: emojis, source: item.sourceURL, audio: sound, to: pack.id)
             preferredPackID = pack.id
             let count = store.pack(id: pack.id)?.stickers.count ?? 0
-            toast = "Salvato in \(pack.name) (\(count)/\(StickerPack.maxStickers))"
+            toast = "Salvato in \(pack.name) (\(count)/\(StickerPack.maxStickers))\(sound == nil ? "" : " · con audio")"
         } catch {
             alertMessage = error.localizedDescription
         }

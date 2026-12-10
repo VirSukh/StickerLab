@@ -2,9 +2,10 @@ import AVFoundation
 import SwiftUI
 import WebKit
 
-/// Muted MP4 that loops like a GIF.
+/// MP4 that loops like a GIF (muted unless `sound`).
 struct LoopingVideo: UIViewRepresentable {
     let url: URL
+    var sound = false
 
     final class PlayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -13,10 +14,14 @@ struct LoopingVideo: UIViewRepresentable {
         private var looper: AVPlayerLooper?
         private var url: URL?
 
-        func show(_ newURL: URL) {
+        func show(_ newURL: URL, sound: Bool) {
+            player.isMuted = !sound
             guard newURL != url else { return }
             url = newURL
-            player.isMuted = true
+            if sound {
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
             player.preventsDisplaySleepDuringVideoPlayback = false
             looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: newURL))
             playerLayer?.player = player
@@ -37,17 +42,17 @@ struct LoopingVideo: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerView {
         let view = PlayerView()
         view.isUserInteractionEnabled = false
-        view.show(url)
+        view.show(url, sound: sound)
         return view
     }
 
-    func updateUIView(_ view: PlayerView, context: Context) { view.show(url) }
+    func updateUIView(_ view: PlayerView, context: Context) { view.show(url, sound: sound) }
 
     static func dismantleUIView(_ view: PlayerView, coordinator: ()) { view.stop() }
 }
 
 /// Still thumbnail with the GIF playing on top, only while on screen.
-/// Videos stay still in the grid (long and heavy) and play, muted, in the long-press preview.
+/// Videos stay still in the grid (long and heavy) and play, with their sound, in the long-press preview.
 struct XGifPreview: View {
     let emote: EmoteItem
     var play = false
@@ -56,7 +61,9 @@ struct XGifPreview: View {
     var body: some View {
         ZStack {
             RemoteAnimatedImage(url: emote.previewURL, placeholderSymbol: "play.rectangle.fill")
-            if visible && (play || emote.videoDuration == nil) { LoopingVideo(url: emote.remote.url) }
+            if visible && (play || emote.videoDuration == nil) {
+                LoopingVideo(url: emote.remote.url, sound: play && emote.videoDuration != nil)
+            }
         }
         .onAppear { visible = true }
         .onDisappear { visible = false }

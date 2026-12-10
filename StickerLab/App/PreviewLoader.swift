@@ -13,7 +13,9 @@ final class PreviewLoader {
 
     private let cache: NSCache<NSURL, Box> = {
         let cache = NSCache<NSURL, Box>()
-        cache.countLimit = 300
+        // Decoded frames are big (a 60-frame preview is ~6 MB): limit by memory, not by count.
+        cache.countLimit = 250
+        cache.totalCostLimit = 160 * 1024 * 1024
         return cache
     }()
     private var inFlight: [URL: Task<DecodedMedia?, Never>] = [:]
@@ -31,7 +33,7 @@ final class PreviewLoader {
             for attempt in 0..<3 {
                 if let result = try? await Downloader.session.data(from: url),
                    (result.1 as? HTTPURLResponse).map({ $0.statusCode < 400 }) ?? true,
-                   let media = MediaDecoder.decodeImage(data: result.0, maxPixel: 192, maxFrames: 150) {
+                   let media = MediaDecoder.decodeImage(data: result.0, maxPixel: 160, maxFrames: 60) {
                     return media
                 }
                 try? await Task.sleep(nanoseconds: UInt64(500_000_000 * (attempt + 1)))
@@ -41,7 +43,7 @@ final class PreviewLoader {
         inFlight[url] = task
         let media = await task.value
         inFlight[url] = nil
-        if let media { cache.setObject(Box(media), forKey: url as NSURL) }
+        if let media { cache.setObject(Box(media), forKey: url as NSURL, cost: media.frames.reduce(0) { $0 + $1.bytesPerRow * $1.height }) }
         return media
     }
 }
@@ -56,7 +58,7 @@ struct RemoteAnimatedImage: View {
     var body: some View {
         ZStack {
             if let media {
-                AnimatedMediaView(media: media)
+                AnimatedMediaView(media: media, fps: 15)
             } else if failed {
                 Image(systemName: placeholderSymbol)
                     .font(.title2)

@@ -41,6 +41,12 @@ final class PackStore: ObservableObject {
         folder(for: pack.id).appendingPathComponent(sticker.fileName)
     }
 
+    func audioURL(for sticker: Sticker, in pack: StickerPack) -> URL? {
+        guard let name = sticker.audioFileName else { return nil }
+        let url = folder(for: pack.id).appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     func trayURL(for pack: StickerPack) -> URL? {
         guard let name = pack.trayFileName else { return nil }
         let url = folder(for: pack.id).appendingPathComponent(name)
@@ -102,7 +108,7 @@ final class PackStore: ObservableObject {
 
     // MARK: Stickers
 
-    func addSticker(data: Data, animated: Bool, emojis: [String], source: String?, to packID: UUID) throws {
+    func addSticker(data: Data, animated: Bool, emojis: [String], source: String?, audio: URL? = nil, to packID: UUID) throws {
         guard let index = packs.firstIndex(where: { $0.id == packID }) else {
             throw AppError("Pacchetto non trovato.")
         }
@@ -111,8 +117,9 @@ final class PackStore: ObservableObject {
         }
         let folder = folder(for: packID)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let sticker = Sticker(fileName: "\(UUID().uuidString).webp", emojis: emojis, animated: animated, sourceURL: source)
+        var sticker = Sticker(fileName: "\(UUID().uuidString).webp", emojis: emojis, animated: animated, sourceURL: source)
         try data.write(to: folder.appendingPathComponent(sticker.fileName), options: .atomic)
+        if let audio { sticker.audioFileName = try? copyAudio(audio, into: folder) }
         packs[index].stickers.append(sticker)
         packs[index].updatedAt = Date()
         if packs[index].stickers.count == 1 || trayURL(for: packs[index]) == nil {
@@ -126,6 +133,9 @@ final class PackStore: ObservableObject {
               let stickerIndex = packs[index].stickers.firstIndex(where: { $0.id == stickerID }) else { return }
         let sticker = packs[index].stickers.remove(at: stickerIndex)
         try? FileManager.default.removeItem(at: folder(for: packID).appendingPathComponent(sticker.fileName))
+        if let audio = sticker.audioFileName {
+            try? FileManager.default.removeItem(at: folder(for: packID).appendingPathComponent(audio))
+        }
         packs[index].updatedAt = Date()
         if stickerIndex == 0 { regenerateTray(at: index) }
         save()
@@ -145,6 +155,26 @@ final class PackStore: ObservableObject {
         packs[index].updatedAt = Date()
         if stickerIndex == 0 { regenerateTray(at: index) }
         save()
+    }
+
+    /// Sets (or with nil removes) a sticker's sound.
+    func setAudio(_ audio: URL?, for stickerID: UUID, in packID: UUID) throws {
+        guard let index = packs.firstIndex(where: { $0.id == packID }),
+              let stickerIndex = packs[index].stickers.firstIndex(where: { $0.id == stickerID }) else { return }
+        let folder = folder(for: packID)
+        let old = packs[index].stickers[stickerIndex].audioFileName
+        // The editor may hand back the file it already has.
+        if let audio, let old, audio.standardizedFileURL == folder.appendingPathComponent(old).standardizedFileURL { return }
+        packs[index].stickers[stickerIndex].audioFileName = try audio.map { try copyAudio($0, into: folder) }
+        if let old { try? FileManager.default.removeItem(at: folder.appendingPathComponent(old)) }
+        save()
+    }
+
+    private func copyAudio(_ audio: URL, into folder: URL) throws -> String {
+        let ext = audio.pathExtension.isEmpty ? "m4a" : audio.pathExtension.lowercased()
+        let name = "\(UUID().uuidString).\(ext)"
+        try FileManager.default.copyItem(at: audio, to: folder.appendingPathComponent(name))
+        return name
     }
 
     func setEmojis(_ emojis: [String], for stickerID: UUID, in packID: UUID) {

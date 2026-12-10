@@ -102,7 +102,11 @@ struct BatchImportView: View {
                 }
                 let animated = store.pack(id: packID)?.animated ?? false
                 let data = try await StickerPipeline.makeDefaultSticker(from: item, animated: animated)
-                try store.addSticker(data: data, animated: animated, emojis: emojis, source: item.sourceURL, to: packID)
+                var sound: URL?
+                if animated, MediaDecoder.sniff(item.fileURL) == .video {
+                    sound = try? await StickerAudio.clip(item.fileURL, start: 0, duration: StickerPipeline.defaultVideoSeconds)
+                }
+                try store.addSticker(data: data, animated: animated, emojis: emojis, source: item.sourceURL, audio: sound, to: packID)
             } catch {
                 failures.append("\(item.name ?? item.fileURL.lastPathComponent): \(error.localizedDescription)")
             }

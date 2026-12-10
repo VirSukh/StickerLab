@@ -124,9 +124,11 @@ struct AnimatedMediaView: View {
     var render: ((CGImage) -> CGImage?)? = nil
     /// Renders with the current time (shimmer effects), and keeps still images animating.
     var renderTimed: ((CGImage, Double) -> CGImage?)? = nil
+    /// Grids use a lower rate: dozens of cells redrawing at 30 fps make scrolling stutter.
+    var fps: Double = 30
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !media.isAnimated && renderTimed == nil)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / fps, paused: !media.isAnimated && renderTimed == nil)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             let index = media.frameIndex(at: time)
             let frame = media.frames[index]

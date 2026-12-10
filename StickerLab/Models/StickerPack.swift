@@ -7,6 +7,8 @@ struct Sticker: Codable, Identifiable, Hashable {
     var emojis: [String] = ["😀"]
     var animated: Bool
     var sourceURL: String?
+    /// M4A inside the pack folder: the sticker's sound (packs sent to WhatsApp stay silent).
+    var audioFileName: String?
 }
 
 struct StickerPack: Codable, Identifiable, Hashable {

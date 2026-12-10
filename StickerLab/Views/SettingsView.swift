@@ -9,6 +9,11 @@ struct SettingsView: View {
     @AppStorage(CobaltClient.apiKeyKey) private var cobaltKey = ""
     @AppStorage(GiphyAPI.keyKey) private var giphyKey = ""
     @AppStorage(BrowseCategory.xTimelineKey) private var xTimelineTab = ""
+    @AppStorage(XRelay.urlKey) private var xRelayURL = ""
+    @AppStorage(XRelay.remoteURLKey) private var xRelayRemoteURL = ""
+    @AppStorage(XRelay.tokenKey) private var xRelayToken = ""
+    @State private var relayStatus: String?
+    @State private var relayBusy = false
 
     @State private var showWhatsNew = false
     @State private var testResult: String?
@@ -123,10 +128,36 @@ struct SettingsView: View {
                         .multilineTextAlignment(.trailing)
                         .autocorrectionDisabled()
                 }
+                TextField("Server X a casa (es. 192.168.0.10:8787)", text: $xRelayURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("Server X fuori casa (es. Tailscale 100.x.x.x:8787)", text: $xRelayRemoteURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField("Chiave del server X", text: $xRelayToken)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button {
+                    Task { await sendRelaySession() }
+                } label: {
+                    Label("Collega il server alla sessione di X", systemImage: "server.rack")
+                }
+                .disabled(!XRelay.isConfigured || !xLoggedIn || relayBusy)
+                Button {
+                    Task { await checkRelay() }
+                } label: {
+                    Label("Stato del server X", systemImage: "waveform.path.ecg")
+                }
+                .disabled(!XRelay.isConfigured || relayBusy)
+                if let relayStatus {
+                    Text(relayStatus).font(.caption).foregroundStyle(.secondary)
+                }
             } header: {
                 Text("X")
             } footer: {
-                Text("Serve per la fonte X nella scheda Emote. L'app usa il tuo account per cercare: X vieta le raccolte automatiche e potrebbe limitarlo, quindi meglio un account secondario. «Scheda della Home» è il nome di una scheda fissata nella tua Home di X (una lista, una community o un feed): le sue GIF e i suoi video compaiono nell'ultima categoria della fonte X.")
+                Text("Server X (facoltativo): con x-relay sul tuo server le GIF e i video della scheda arrivano già pronti e la ricerca è più veloce. L'app prova prima l'indirizzo di casa e, se non risponde in 2-3 secondi, quello fuori casa (Tailscale). Dopo l'accesso a X tocca «Collega il server». Serve per la fonte X nella scheda Emote. L'app usa il tuo account per cercare: X vieta le raccolte automatiche e potrebbe limitarlo, quindi meglio un account secondario. «Scheda della Home» è il nome di una scheda fissata nella tua Home di X (una lista, una community o un feed): le sue GIF e i suoi video compaiono nell'ultima categoria della fonte X.")
             }
             .glassRows()
 
@@ -173,6 +204,33 @@ struct SettingsView: View {
         .sheet(isPresented: $showWhatsNew) { WhatsNewView() }
         .sheet(isPresented: $showXLogin) { XLoginView { xLoggedIn = true } }
         .onAppear { Task { xLoggedIn = await XGifSearch.isLoggedIn() } }
+    }
+
+    private func sendRelaySession() async {
+        relayBusy = true
+        defer { relayBusy = false }
+        do {
+            try await XRelay.sendSession(tab: BrowseCategory.xTimelineName)
+            relayStatus = "Collegato: il server scarica la scheda \"\(BrowseCategory.xTimelineName)\" (un minuto circa)."
+        } catch {
+            relayStatus = "Errore: \(error.localizedDescription)"
+        }
+    }
+
+    private func checkRelay() async {
+        relayBusy = true
+        defer { relayBusy = false }
+        do {
+            let status = try await XRelay.status()
+            var text = "Connesso tramite \(XRelay.activeLabel)\n"
+            text += status.loggedIn ? "Sessione di X: ok" : "Sessione di X: manca (tocca «Collega il server»)"
+            text += " · \(status.items) GIF e video pronti"
+            if status.refreshing { text += " · aggiornamento in corso" }
+            if !status.error.isEmpty { text += "\nUltimo errore:\(status.error)" }
+            relayStatus = text
+        } catch {
+            relayStatus = "Errore: \(error.localizedDescription)"
+        }
     }
 
     private func test() async {

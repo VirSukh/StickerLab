@@ -80,20 +80,37 @@ final class SoundPlayer: ObservableObject {
         }
     }
 
-    func play(id: String, url: URL) {
+    /// Plays `url` from `start` for `duration` seconds (nil: to the end), optionally in a loop.
+    func play(id: String, url: URL, start: Double = 0, duration: Double? = nil, loop: Bool = false) {
         stop()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
         let item = AVPlayerItem(url: url)
+        let begin = CMTime(seconds: max(0, start), preferredTimescale: 600)
+        if let duration, duration > 0 {
+            item.forwardPlaybackEndTime = CMTime(seconds: max(0, start) + duration, preferredTimescale: 600)
+        }
         let player = AVPlayer(playerItem: item)
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in self?.playingID = nil }
+        ) { [weak self, weak player] _ in
+            Task { @MainActor in
+                guard let self, self.player === player else { return }
+                if loop, let player {
+                    player.seek(to: begin, toleranceBefore: .zero, toleranceAfter: .zero)
+                    player.play()
+                } else {
+                    self.playingID = nil
+                }
+            }
         }
         self.player = player
         playingID = id
-        player.play()
+        if start > 0 {
+            player.seek(to: begin, toleranceBefore: .zero, toleranceAfter: .zero) { _ in player.play() }
+        } else {
+            player.play()
+        }
     }
 
     func stop() {

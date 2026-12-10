@@ -79,6 +79,8 @@ struct EditorView: View {
     @State private var audioName = ""
     @State private var audioLength: Double = 0
     @State private var audioStart: Double = 0
+    /// The sound is the video's own: it follows the chosen part of the video.
+    @State private var audioFromVideo = false
     @State private var clipDuration: Double = 3
     @State private var videoBackground: SoundStickerView.Background = .black
     @State private var showSoundPicker = false
@@ -239,6 +241,18 @@ struct EditorView: View {
                         .onAppear { canvasSide = side }
                 }
                 if reloadingVideo { ProgressView().controlSize(.large) }
+                if audioFile != nil && tab != .draw {
+                    Button { togglePreviewSound() } label: {
+                        Image(systemName: player.playingID == Self.previewSoundID ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 42)
+                            .background(.black.opacity(0.55), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(10)
+                }
             }
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -720,13 +734,9 @@ struct EditorView: View {
                 if audioFile != nil {
                     HStack(spacing: 12) {
                         Button {
-                            if player.playingID == "editor" {
-                                player.stop()
-                            } else if let audioFile {
-                                player.play(id: "editor", url: audioFile)
-                            }
+                            togglePreviewSound()
                         } label: {
-                            Image(systemName: player.playingID == "editor" ? "stop.fill" : "play.fill")
+                            Image(systemName: player.playingID == Self.previewSoundID ? "stop.fill" : "play.fill")
                                 .frame(width: 42, height: 42)
                                 .foregroundStyle(.white)
                                 .glassCapsule(tint: .accentColor, interactive: true)
@@ -740,6 +750,7 @@ struct EditorView: View {
                         Button(role: .destructive) {
                             player.stop()
                             audioFile = nil
+                            audioFromVideo = false
                         } label: { Image(systemName: "xmark.circle.fill") }
                         .foregroundStyle(.secondary)
                     }
@@ -764,11 +775,20 @@ struct EditorView: View {
             }
 
             if audioFile != nil {
-                SectionBox(title: "Video con audio") {
+                SectionBox(title: "Parte dell'audio") {
                     Text("Inizio audio: \(audioStart, specifier: "%.1f")s").font(.subheadline)
-                    Slider(value: $audioStart, in: 0...max(audioLength - 0.5, 0.01))
+                    Slider(value: $audioStart, in: 0...max(audioLength - 0.5, 0.01), onEditingChanged: { editing in
+                        if !editing { restartPreviewSound() }
+                    })
                     Text("Durata: \(clipDuration, specifier: "%.1f")s").font(.subheadline)
-                    Slider(value: $clipDuration, in: 1...SoundStickerExporter.maxDuration)
+                    Slider(value: $clipDuration, in: 1...StickerAudio.maxDuration, onEditingChanged: { editing in
+                        if !editing { restartPreviewSound() }
+                    })
+                    Text("Con \"Salva\" l'audio resta collegato allo sticker: lo senti nell'app e puoi creare il video per WhatsApp anche dopo, tenendo premuto lo sticker nel pacchetto.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                SectionBox(title: "Video con audio per WhatsApp") {
                     Picker("Sfondo", selection: $videoBackground) {
                         ForEach(SoundStickerView.Background.allCases) { Text($0.label).tag($0) }
                     }
@@ -795,20 +815,52 @@ struct EditorView: View {
                 }
             }
 
-            Text("I pacchetti di sticker restano muti: qui crei un video (max 5 s) con testo, disegni e bordo, da trasformare in sticker con audio in WhatsApp (icona sticker → Crea → scegli il video → pulsante audio → Suono originale).")
+            Text("WhatsApp non accetta l'audio nei pacchetti: lì lo sticker arriva muto. Per uno sticker che suona su WhatsApp crea il video (max 5 s) e poi in WhatsApp: icona sticker → Crea → scegli il video → pulsante audio → Suono originale.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
-    private func setAudio(_ file: URL, name: String, start: Double = 0) async {
+    private static let previewSoundID = "editor-preview"
+
+    /// Length of the sticker being made (the sound defaults to the same length).
+    private var stickerLength: Double? {
+        if isVideo { return videoLength }
+        guard let previewMedia, previewMedia.isAnimated else { return nil }
+        return previewMedia.totalDuration
+    }
+
+    private func setAudio(_ file: URL, name: String, start: Double = 0, fromVideo: Bool = false) async {
         player.stop()
         audioFile = file
         audioName = name
+        audioFromVideo = fromVideo
         audioLength = await SoundStickerExporter.audioDuration(file)
         audioStart = min(start, max(0, audioLength - 0.5))
         let available = max(1, audioLength - audioStart)
-        clipDuration = min(SoundStickerExporter.maxDuration, available)
+        clipDuration = min(stickerLength ?? SoundStickerExporter.maxDuration, StickerAudio.maxDuration, available)
+        // The preview plays with its sound (the speaker button on it turns it off).
+        player.play(id: Self.previewSoundID, url: file, start: audioStart, duration: clipDuration, loop: true)
+    }
+
+    /// Plays the chosen part of the sound in a loop, together with the preview.
+    private func togglePreviewSound() {
+        if player.playingID == Self.previewSoundID {
+            player.stop()
+        } else if let audioFile {
+            player.play(id: Self.previewSoundID, url: audioFile, start: audioStart, duration: clipDuration, loop: true)
+        }
+    }
+
+    private func restartPreviewSound() {
+        guard player.playingID == Self.previewSoundID, let audioFile else { return }
+        player.play(id: Self.previewSoundID, url: audioFile, start: audioStart, duration: clipDuration, loop: true)
+    }
+
+    /// Cuts the chosen part of the sound, to keep with the sticker.
+    private func makeAudioClip() async throws -> URL? {
+        guard let audioFile else { return nil }
+        return try await StickerAudio.clip(audioFile, start: audioStart, duration: clipDuration)
     }
 
     private func useSound(_ sound: SoundItem) async {
@@ -823,7 +875,7 @@ struct EditorView: View {
     }
 
     private func useVideoAudio() {
-        Task { await setAudio(item.fileURL, name: "Audio del video", start: videoStart) }
+        Task { await setAudio(item.fileURL, name: "Audio del video", start: videoStart, fromVideo: true) }
     }
 
     private func handleAudioFile(_ result: Result<[URL], Error>) {
@@ -906,10 +958,17 @@ struct EditorView: View {
                 videoDuration = try await MediaDecoder.videoDuration(url)
                 videoLength = min(3, max(0.5, videoDuration))
                 media = try await MediaDecoder.decodeVideo(url, start: 0, end: videoLength)
+                // Videos with sound keep it: the sticker is saved with its audio.
+                if item.audioURL == nil, await StickerAudio.hasAudio(url) {
+                    await setAudio(url, name: "Audio del video", fromVideo: true)
+                }
             } else {
                 media = try await Task.detached(priority: .userInitiated) {
                     try MediaDecoder.decodeImage(at: url)
                 }.value
+            }
+            if let sound = item.audioURL {
+                await setAudio(sound, name: "Audio dello sticker")
             }
         } catch {
             loadError = error.localizedDescription
@@ -933,6 +992,11 @@ struct EditorView: View {
                 }
             }
             media = decoded
+            if audioFromVideo {
+                audioStart = start
+                clipDuration = min(end - start, StickerAudio.maxDuration)
+                restartPreviewSound()
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -1002,15 +1066,18 @@ struct EditorView: View {
         let animated = pack.animated
         let emojis = EmojiParser.parse(emojiText)
         working = animated ? "Aggiornamento sticker animato…" : "Aggiornamento sticker…"
+        player.stop()
         Task {
             do {
                 let data = try await Task.detached(priority: .userInitiated) {
                     try StickerPipeline.makeSticker(from: media, settings: finalSettings, animated: animated)
                 }.value
+                let sound = try await makeAudioClip()
                 try store.replaceSticker(ref.stickerID, in: ref.packID, with: data)
+                try store.setAudio(sound, for: ref.stickerID, in: ref.packID)
                 store.setEmojis(emojis, for: ref.stickerID, in: ref.packID)
                 working = nil
-                app.toast = "Sticker aggiornato"
+                app.toast = sound == nil ? "Sticker aggiornato" : "Sticker aggiornato, con audio"
                 dismiss()
             } catch {
                 working = nil
@@ -1030,12 +1097,14 @@ struct EditorView: View {
         let emojis = EmojiParser.parse(emojiText)
         let source = item.sourceURL
         working = animated ? "Creazione sticker animato…\nPuò richiedere qualche secondo." : "Creazione sticker…"
+        player.stop()
         Task {
             do {
                 let data = try await Task.detached(priority: .userInitiated) {
                     try StickerPipeline.makeSticker(from: media, settings: finalSettings, animated: animated)
                 }.value
-                try store.addSticker(data: data, animated: animated, emojis: emojis, source: source, to: packID)
+                let sound = try await makeAudioClip()
+                try store.addSticker(data: data, animated: animated, emojis: emojis, source: source, audio: sound, to: packID)
                 working = nil
                 app.preferredPackID = packID
                 dismiss()

@@ -127,7 +127,9 @@ struct PackDetailView: View {
         }
         .sheet(isPresented: $showEdit) { PackFormView(pack: pack) }
         .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
-        .sheet(item: $previewSticker) { sticker in StickerPreviewView(url: store.fileURL(for: sticker, in: pack)) }
+        .sheet(item: $previewSticker) { sticker in
+            StickerPreviewView(url: store.fileURL(for: sticker, in: pack), audioURL: store.audioURL(for: sticker, in: pack))
+        }
         .alert("Emoji dello sticker", isPresented: Binding(get: { emojiSticker != nil }, set: { if !$0 { emojiSticker = nil } })) {
             TextField("😀🔥", text: $emojiInput)
             Button("Salva") {
@@ -197,6 +199,15 @@ struct PackDetailView: View {
                 .font(.caption2)
                 .padding(6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            if sticker.audioFileName != nil {
+                Image(systemName: "speaker.wave.2.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.white)
+                    .padding(5)
+                    .background(.black.opacity(0.55), in: Circle())
+                    .padding(6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
         }
         .aspectRatio(1, contentMode: .fit)
         .glassCard(cornerRadius: 22, interactive: true)
@@ -210,6 +221,14 @@ struct PackDetailView: View {
                 emojiInput = sticker.emojis.joined()
                 emojiSticker = sticker
             } label: { Label("Modifica emoji", systemImage: "face.smiling") }
+            if let audio = store.audioURL(for: sticker, in: pack) {
+                Button {
+                    Task { await saveSoundVideo(sticker, audio: audio, pack: pack) }
+                } label: { Label("Video con audio per WhatsApp", systemImage: "speaker.wave.2") }
+                Button(role: .destructive) {
+                    try? store.setAudio(nil, for: sticker.id, in: pack.id)
+                } label: { Label("Rimuovi l'audio", systemImage: "speaker.slash") }
+            }
             if !isTray {
                 Button { store.makeFirst(sticker.id, in: pack.id) } label: {
                     Label("Usa come icona del pacchetto", systemImage: "star")
@@ -225,10 +244,32 @@ struct PackDetailView: View {
     private func edit(_ sticker: Sticker, in pack: StickerPack) {
         do {
             let copy = try Downloader.importLocalFile(store.fileURL(for: sticker, in: pack))
+            let sound = try store.audioURL(for: sticker, in: pack).map { try BackupManager.copyToTemporary($0) }
             app.editorItem = ImportItem(
                 fileURL: copy, sourceURL: sticker.sourceURL, name: nil,
-                replacing: StickerRef(packID: pack.id, stickerID: sticker.id), emojis: sticker.emojis
+                replacing: StickerRef(packID: pack.id, stickerID: sticker.id), emojis: sticker.emojis,
+                audioURL: sound
             )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Video (picture + sound) for WhatsApp's sticker-with-sound creator, saved to Photos.
+    private func saveSoundVideo(_ sticker: Sticker, audio: URL, pack: StickerPack) async {
+        working = "Creazione del video…"
+        defer { working = nil }
+        do {
+            let data = try Data(contentsOf: store.fileURL(for: sticker, in: pack))
+            guard let media = await Task.detached(operation: { WebPCodec.decode(data) }).value else {
+                throw AppError("Sticker non leggibile.")
+            }
+            let length = await SoundStickerExporter.audioDuration(audio)
+            let duration = min(SoundStickerExporter.maxDuration, max(1, length > 0 ? length : media.totalDuration))
+            let url = try await SoundStickerExporter.export(media: media, audioFile: audio, duration: duration, background: .black)
+            try await SoundStickerExporter.saveToPhotos(url)
+            errorMessage = nil
+            app.alertLater("Video salvato in Galleria. In WhatsApp: icona sticker → Crea → scegli il video → pulsante audio → Suono originale.")
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -349,9 +390,12 @@ struct ProblemsSheet: View {
 
 struct StickerPreviewView: View {
     let url: URL
+    var audioURL: URL? = nil
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var player = SoundPlayer.shared
     @State private var media: DecodedMedia?
     @State private var size = 0
+    private static let soundID = "sticker-preview"
 
     var body: some View {
         NavigationStack {
@@ -362,6 +406,19 @@ struct StickerPreviewView: View {
                 }
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
+                if let audioURL {
+                    Button {
+                        if player.playingID == Self.soundID {
+                            player.stop()
+                        } else {
+                            player.play(id: Self.soundID, url: audioURL, loop: true)
+                        }
+                    } label: {
+                        Label(player.playingID == Self.soundID ? "Audio attivo" : "Audio spento",
+                              systemImage: player.playingID == Self.soundID ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    }
+                    .glassButton(prominent: player.playingID == Self.soundID)
+                }
                 if let media {
                     Text("\(media.frames.count) fotogrammi · \(formatBytes(size)) · 512×512")
                         .font(.caption)
@@ -376,7 +433,9 @@ struct StickerPreviewView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Chiudi") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+        .onDisappear { if player.playingID == Self.soundID { player.stop() } }
         .task {
+            if let audioURL { player.play(id: Self.soundID, url: audioURL, loop: true) }
             guard let data = try? Data(contentsOf: url) else { return }
             size = data.count
             media = await Task.detached { WebPCodec.decode(data) }.value

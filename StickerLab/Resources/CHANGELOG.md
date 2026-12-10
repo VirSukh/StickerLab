@@ -1,3 +1,11 @@
+## 1.5.5
+- Sticker con audio: l'audio resta salvato con lo sticker (icona altoparlante nel pacchetto). Lo senti nell'anteprima e, tenendo premuto, crei il video per WhatsApp quando vuoi
+- Editor: l'anteprima suona; i video con audio lo tengono in automatico (segue la parte di video scelta); "Sostituisci" e "Salva" mantengono l'audio
+- Importazione: video da galleria, link, X e salvataggio rapido tengono il loro audio
+- X: anche i video in Popolari e Nuove; nell'anteprima con pressione lunga i video hanno l'audio
+- X: server facoltativo (Impostazioni → X → Server X) con foto, GIF e video di tutto il feed (Per te, scheda fissata, Cronologia): si apre subito e scorrendo in fondo carica altri contenuti. Prova prima l'indirizzo di casa, poi quello fuori casa (Tailscale)
+- Scorrimento più fluido nelle griglie di emote e GIF (meno memoria per le anteprime animate)
+
 ## 1.5.4
 - Sticker con audio: WhatsApp li ha lanciati. I video con audio ora durano al massimo 5 secondi e pesano molto meno (audio AAC, video leggero)
 - Istruzioni aggiornate: icona sticker → Crea → scegli il video → pulsante audio → Suono originale

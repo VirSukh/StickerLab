@@ -32,7 +32,7 @@ final class XGifSearch: NSObject {
     var report: String {
         if answers == 0 { return "X non ha mandato risultati." }
         if lastStatus != 200 { return "X ha risposto con l'errore \(lastStatus)." }
-        return "X ha risposto \(answers) volte (\(posts) post), ma senza \(timelineMode ? "GIF o video" : "GIF")."
+        return "X ha risposto \(answers) volte (\(posts) post), ma senza GIF o video."
     }
     private var rateLimited = false
     private var loadError: Error?
@@ -79,9 +79,9 @@ final class XGifSearch: NSObject {
     // MARK: Search
 
     /// "card_name:animated_gif" alone is not reliable (at best it covers the last week),
-    /// so posts with the word "gif" and any media match too; only GIFs are kept.
+    /// so posts with the word "gif", native videos and any media match too; only GIFs and videos are kept.
     private static func searchQuery(_ text: String) -> String {
-        let filter = "(gif OR card_name:animated_gif) filter:media"
+        let filter = "(gif OR card_name:animated_gif OR filter:native_video) filter:media"
         return text.isEmpty ? filter : "\(text) \(filter)"
     }
 
@@ -218,7 +218,7 @@ final class XGifSearch: NSObject {
         url.scheme == "https" && (url.host ?? "").hasSuffix(".twimg.com")
     }
 
-    private static func cleanTitle(_ text: String, fallback: String) -> String {
+    static func cleanTitle(_ text: String, fallback: String) -> String {
         let title = text
             .replacingOccurrences(of: #"https?://\S+"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
@@ -296,7 +296,7 @@ final class XGifSearch: NSObject {
           if (best) add(out, gifID(best.url), best.url, node.media_url_https, text, pageOf(node), 'gif', 0);
           return;
         }
-        if (node.type === 'video' && node.video_info && !isSearch()) {
+        if (node.type === 'video' && node.video_info) {
           var video = videoVariant(node.video_info.variants);
           var vid = node.id_str || node.media_key;
           if (video && vid) add(out, 'v' + vid, video.url, node.media_url_https, text, pageOf(node), 'video', node.video_info.duration_millis);
