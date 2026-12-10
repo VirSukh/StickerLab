@@ -1,3 +1,7 @@
+## 1.5.4
+- Sticker con audio: WhatsApp li ha lanciati. I video con audio ora durano al massimo 5 secondi e pesano molto meno (audio AAC, video leggero)
+- Istruzioni aggiornate: icona sticker → Crea → scegli il video → pulsante audio → Suono originale
+
 ## 1.5.3
 - Fonte X: nuova categoria con la scheda fissata nella tua Home di X (di base "Memes"), con GIF e video
 - I video mostrano la durata e si vedono muti nell'anteprima con pressione lunga; toccali per farne uno sticker (anche con l'audio originale)

@@ -795,7 +795,7 @@ struct EditorView: View {
                 }
             }
 
-            Text("WhatsApp non accetta l'audio negli sticker dei pacchetti: qui crei un video con testo, disegni e bordo, da usare nel creatore di sticker con audio di WhatsApp (Crea → scegli il video).")
+            Text("I pacchetti di sticker restano muti: qui crei un video (max 5 s) con testo, disegni e bordo, da trasformare in sticker con audio in WhatsApp (icona sticker → Crea → scegli il video → pulsante audio → Suono originale).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -865,7 +865,7 @@ struct EditorView: View {
             )
             if save {
                 try await SoundStickerExporter.saveToPhotos(url)
-                infoMessage = "Video salvato in Galleria. In WhatsApp: icona sticker → Crea → scegli il video e tieni l'audio."
+                infoMessage = "Video salvato in Galleria. In WhatsApp: icona sticker → Crea → scegli il video → pulsante audio → Suono originale."
             } else {
                 shareItem = IdentifiableURL(url: url)
             }

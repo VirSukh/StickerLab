@@ -224,7 +224,7 @@ struct SoundStickerView: View {
                             Text("Durata \(duration, specifier: "%.1f")s")
                             Slider(value: $duration, in: 1...max(1.5, min(SoundStickerExporter.maxDuration, max(audioLength, 1.5))))
                         }
-                        Text("WhatsApp usa fino a 10 secondi di audio.")
+                        Text("WhatsApp accetta sticker con audio fino a 5 secondi.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -250,8 +250,9 @@ struct SoundStickerView: View {
                     SectionBox(title: "Come usarlo su WhatsApp") {
                         Label("Apri una chat → icona sticker → Crea", systemImage: "1.circle")
                         Label("Scegli questo video dalla galleria", systemImage: "2.circle")
-                        Label("Tieni l'audio originale e salva lo sticker", systemImage: "3.circle")
-                        Text("Gli sticker con audio sono in arrivo su WhatsApp: se non vedi l'opzione audio, la funzione non è ancora attiva sul tuo account.")
+                        Label("Tocca il pulsante audio in alto → Suono originale", systemImage: "3.circle")
+                        Label("Invia: chi lo riceve lo tocca per sentirlo e può salvarlo nei preferiti", systemImage: "4.circle")
+                        Text("Gli sticker con audio si creano solo dall'editor di WhatsApp: i pacchetti (\"Aggiungi a WhatsApp\") restano muti.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -363,7 +364,7 @@ struct SoundStickerView: View {
             let url = try await SoundStickerExporter.export(media: media, audioFile: audioFile, duration: duration, background: background.color)
             if save {
                 try await SoundStickerExporter.saveToPhotos(url)
-                message = "Video salvato in Galleria. Ora crealo come sticker con audio in WhatsApp."
+                message = "Video salvato in Galleria. In WhatsApp: icona sticker → Crea → scegli il video → pulsante audio → Suono originale."
             } else {
                 shareItem = IdentifiableURL(url: url)
             }

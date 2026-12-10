@@ -386,7 +386,7 @@ struct GreenScreenEditorView: View {
             Slider(value: $length, in: 0.5...max(min(10, videoDuration), 0.6), onEditingChanged: { editing in
                 if !editing { Task { await loadTemplate(initial: false) } }
             })
-            Text("Sticker animati e sticker con audio: massimo 10 secondi.")
+            Text("Sticker animati: massimo 10 secondi. Sticker con audio: massimo 5.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -526,7 +526,7 @@ struct GreenScreenEditorView: View {
             )
             if save {
                 try await SoundStickerExporter.saveToPhotos(url)
-                message = "Video salvato in Galleria: in WhatsApp crealo come sticker con audio."
+                message = "Video salvato in Galleria. In WhatsApp: icona sticker → Crea → scegli il video → pulsante audio → Suono originale."
             } else {
                 shareItem = IdentifiableURL(url: url)
             }

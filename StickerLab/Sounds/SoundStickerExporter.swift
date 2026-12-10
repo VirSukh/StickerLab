@@ -3,11 +3,15 @@ import CoreVideo
 import Photos
 import UIKit
 
-/// Builds a square MP4 (picture + sound) for WhatsApp's "sticker with sound" creator.
+/// Builds a square MP4 (picture + sound) for WhatsApp's "sticker with sound" creator
+/// (sticker panel -> Create -> pick the video -> sound button -> Original sound).
+/// 512x512 H.264 + AAC, at most 5 s and kept small: WhatsApp turns longer clips down.
 enum SoundStickerExporter {
     static let side = 512
     static let fps = 15.0
-    static let maxDuration = 10.0
+    static let maxDuration = 5.0
+    static let videoBitrate = 400_000
+    static let audioBitrate = 96_000
 
     static func export(media: DecodedMedia, audioFile: URL, audioStart: Double = 0, duration: Double, background: UIColor) async throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sound-stickers", isDirectory: true)
@@ -30,6 +34,11 @@ enum SoundStickerExporter {
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: side,
             AVVideoHeightKey: side,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: videoBitrate,
+                AVVideoMaxKeyFrameIntervalKey: Int(fps),
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264MainAutoLevel,
+            ],
         ])
         input.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -119,18 +128,80 @@ enum SoundStickerExporter {
             throw AppError("Il file audio non è leggibile.")
         }
 
-        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
+        try await write(composition, to: output)
+    }
+
+    /// Copies the (already small) video as it is and encodes the sound as AAC.
+    /// An export session would re-encode the video at a high bitrate.
+    private static func write(_ composition: AVComposition, to output: URL) async throws {
+        try? FileManager.default.removeItem(at: output)
+        let reader = try AVAssetReader(asset: composition)
+        let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
+        writer.shouldOptimizeForNetworkUse = true
+
+        let videoTrack = try await composition.loadTracks(withMediaType: .video)[0]
+        let audioTrack = try await composition.loadTracks(withMediaType: .audio)[0]
+        let formats = try await videoTrack.load(.formatDescriptions)
+
+        let videoOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: nil)
+        let audioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+        ])
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: formats.first)
+        let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 44_100,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: audioBitrate,
+        ])
+        videoInput.expectsMediaDataInRealTime = false
+        audioInput.expectsMediaDataInRealTime = false
+        guard reader.canAdd(videoOutput), reader.canAdd(audioOutput),
+              writer.canAdd(videoInput), writer.canAdd(audioInput) else {
             throw AppError("Esportazione non disponibile.")
         }
-        try? FileManager.default.removeItem(at: output)
-        session.outputURL = output
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        await withCheckedContinuation { continuation in
-            session.exportAsynchronously { continuation.resume() }
+        reader.add(videoOutput)
+        reader.add(audioOutput)
+        writer.add(videoInput)
+        writer.add(audioInput)
+
+        guard reader.startReading() else {
+            throw AppError("Esportazione non riuscita: \(reader.error?.localizedDescription ?? "")")
         }
-        guard session.status == .completed else {
-            throw AppError("Esportazione non riuscita: \(session.error?.localizedDescription ?? "")")
+        guard writer.startWriting() else {
+            throw AppError("Esportazione non riuscita: \(writer.error?.localizedDescription ?? "")")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        // Both tracks are fed side by side: the writer interleaves them and waits for the slower one.
+        await withTaskGroup(of: Void.self) { group in
+            for (input, source, label) in [(videoInput, videoOutput, "video"), (audioInput, audioOutput, "audio")] {
+                group.addTask {
+                    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                        let queue = DispatchQueue(label: "sound-sticker.\(label)")
+                        input.requestMediaDataWhenReady(on: queue) {
+                            while input.isReadyForMoreMediaData {
+                                guard let sample = source.copyNextSampleBuffer(), input.append(sample) else {
+                                    input.markAsFinished()
+                                    continuation.resume()
+                                    return
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if reader.status == .failed {
+            writer.cancelWriting()
+            throw AppError("Esportazione non riuscita: \(reader.error?.localizedDescription ?? "")")
+        }
+        await withCheckedContinuation { continuation in
+            writer.finishWriting { continuation.resume() }
+        }
+        guard writer.status == .completed else {
+            throw AppError("Esportazione non riuscita: \(writer.error?.localizedDescription ?? "")")
         }
     }
 
