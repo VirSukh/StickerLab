@@ -705,7 +705,7 @@ struct EditorView: View {
                 Slider(value: $videoLength, in: 0.5...max(min(10, videoDuration), 0.6), onEditingChanged: { editing in
                     if !editing { Task { await reloadVideo() } }
                 })
-                Text("WhatsApp accetta animazioni fino a 10 s e 500 KB: per una buona qualità conviene 2–5 secondi.")
+                Text("Parte dalla lunghezza originale (fino a 10 s, il massimo di WhatsApp). Se il video è lungo la qualità cala per stare nei 500 KB: accorcialo per un'immagine più nitida.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -956,7 +956,7 @@ struct EditorView: View {
             if MediaDecoder.sniff(url) == .video {
                 isVideo = true
                 videoDuration = try await MediaDecoder.videoDuration(url)
-                videoLength = min(3, max(0.5, videoDuration))
+                videoLength = min(StickerEncoder.maxDuration, max(0.5, videoDuration))
                 media = try await MediaDecoder.decodeVideo(url, start: 0, end: videoLength)
                 // Videos with sound keep it: the sticker is saved with its audio.
                 if item.audioURL == nil, await StickerAudio.hasAudio(url) {

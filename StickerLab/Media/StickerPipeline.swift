@@ -4,8 +4,8 @@ import Vision
 import CoreImage
 
 enum StickerPipeline {
-    /// Seconds taken from a video when importing without the editor.
-    static let defaultVideoSeconds = 3.0
+    /// Seconds taken from a video when importing: the whole clip, up to WhatsApp's 10 s.
+    static let defaultVideoSeconds = StickerEncoder.maxDuration
 
     static func makeSticker(from media: DecodedMedia, settings: EditSettings, animated: Bool) throws -> Data {
         var source = media
@@ -82,6 +82,8 @@ enum StickerPipeline {
 
     /// Import without the editor (batch): default framing, no text.
     static func makeDefaultSticker(from item: ImportItem, animated: Bool) async throws -> Data {
+        // Animated: the whole clip, shortened only if it cannot fit in 500 KB.
+        if animated { return try await makeFullLengthSticker(from: item, animated: true) }
         let media = try await loadDefault(item)
         return try await Task.detached(priority: .userInitiated) {
             try makeSticker(from: media, settings: EditSettings(), animated: animated)

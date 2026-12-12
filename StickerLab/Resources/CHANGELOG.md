@@ -1,3 +1,7 @@
+## 1.5.7
+- Sticker con audio nei pacchetti: il suono ora è in Opus (come gli sticker con suono di WhatsApp), così dovrebbe sentirlo anche chi riceve lo sticker, non solo tu nell'anteprima. Se avevi già aggiunto il pacchetto, eliminalo da WhatsApp e aggiungilo di nuovo
+- Video: vengono presi per intero (fino ai 10 secondi di WhatsApp) invece che solo i primi 3, sia nell'editor sia nelle importazioni senza editor. Puoi sempre accorciarli dall'editor
+
 ## 1.5.6
 - Sticker con audio nei pacchetti: con "Aggiungi a WhatsApp" gli sticker che hanno un suono ora suonano anche su WhatsApp (WhatsApp 2.26.48.23 o successivo; le versioni vecchie li aggiungono muti). L'audio viene preparato come chiede WhatsApp (AAC mono, massimo 10 secondi)
 - Suoni: nuova fonte Tuna di Voicemod (tuna.voicemod.net) accanto a MyInstants. Scegli la fonte in alto nella schermata Suoni (anche dall'editor, scheda Audio): suoni in tendenza, ricerca e altri risultati scorrendo in fondo

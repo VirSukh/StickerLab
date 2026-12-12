@@ -2,11 +2,12 @@ import AVFoundation
 import Foundation
 
 /// A sticker's sound in the form WhatsApp accepts inside a pack (`sound_data`, from December 2026):
-/// AAC in M4A without an edit list, at most 10 s and 1 MB; mono recommended.
+/// Opus in Ogg (recommended: it also plays for whoever receives the sticker), or AAC in M4A
+/// without an edit list as a fallback; at most 10 s and 1 MB; mono.
 /// See https://github.com/WhatsApp/stickers/blob/main/iOS/README.md#sticker-sounds
 enum WhatsAppSound {
     static let maxBytes = 1_000_000
-    /// Kept a little under WhatsApp's 10 s: AAC adds a few milliseconds of padding.
+    /// Kept a little under WhatsApp's 10 s: encoders add a few milliseconds of padding.
     static let maxDuration = 9.8
     static let bitrate = 64_000
 
@@ -17,16 +18,21 @@ enum WhatsAppSound {
         return url
     }
 
-    /// M4A bytes for `source` (any audio file the sticker keeps). Converted once, then cached:
+    /// Sound bytes for `source` (any audio file the sticker keeps). Converted once, then cached:
     /// sticker sounds get a new file name whenever they change.
     static func data(for source: URL) async throws -> Data {
         let size = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.size] as? Int ?? 0
-        let cached = cacheFolder.appendingPathComponent("\(source.deletingPathExtension().lastPathComponent)-\(size).m4a")
+        let cached = cacheFolder.appendingPathComponent("\(source.deletingPathExtension().lastPathComponent)-\(size).opus")
         if let data = try? Data(contentsOf: cached), !data.isEmpty { return data }
 
-        let encoded = try await encode(source)
-        defer { try? FileManager.default.removeItem(at: encoded) }
-        let data = MP4EditList.strip(try Data(contentsOf: encoded))
+        let data: Data
+        if let opus = try? await OggOpusEncoder.encode(source, maxDuration: maxDuration), opus.count <= maxBytes {
+            data = opus
+        } else {
+            let encoded = try await encode(source)
+            defer { try? FileManager.default.removeItem(at: encoded) }
+            data = MP4EditList.strip(try Data(contentsOf: encoded))
+        }
         guard data.count <= maxBytes else { throw AppError("Suono troppo pesante per WhatsApp.") }
         try? data.write(to: cached, options: .atomic)
         return data
