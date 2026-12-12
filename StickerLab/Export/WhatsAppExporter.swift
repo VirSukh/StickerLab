@@ -128,7 +128,7 @@ enum WhatsAppExporter {
             [[pasteboardType: data]],
             options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 60)]
         )
-        UIApplication.shared.open(URL(string: "whatsapp://stickerPack")!)
+        _ = await UIApplication.shared.open(URL(string: "whatsapp://stickerPack")!)
         return skippedSounds
     }
 }
