@@ -34,14 +34,15 @@ enum EmoteSource: String, CaseIterable, Identifiable {
         switch self {
         case .sevenTV: return [.top, .trendingDay, .trendingWeek, .trendingMonth, .new]
         case .ffz: return [.top, .new]
-        case .x: return [.top, .new, .xTimeline]
+        // What your X server keeps (feed, pinned tab, history); without it only the pinned tab, read by the app.
+        case .x: return XRelay.isConfigured ? [.xFeed, .xTimeline, .xHistory] : [.xTimeline]
         case .giphyGifs, .giphyStickers: return [.trendingDay]
         }
     }
 }
 
 enum BrowseCategory: String, CaseIterable, Identifiable {
-    case top, trendingDay, trendingWeek, trendingMonth, new, xTimeline
+    case top, trendingDay, trendingWeek, trendingMonth, new, xFeed, xTimeline, xHistory
     var id: String { rawValue }
     /// Settings key: name of the pinned tab on the user's X home ("Memes" by default).
     static let xTimelineKey = "xTimelineTab"
@@ -56,7 +57,9 @@ enum BrowseCategory: String, CaseIterable, Identifiable {
         case .trendingWeek: return "Tendenza settimana"
         case .trendingMonth: return "Tendenza mese"
         case .new: return "Nuove"
+        case .xFeed: return "Feed"
         case .xTimeline: return BrowseCategory.xTimelineName
+        case .xHistory: return "Cronologia"
         }
     }
     var symbol: String {
@@ -66,7 +69,9 @@ enum BrowseCategory: String, CaseIterable, Identifiable {
         case .trendingWeek: return "chart.line.uptrend.xyaxis"
         case .trendingMonth: return "calendar"
         case .new: return "sparkles"
+        case .xFeed: return "house.fill"
         case .xTimeline: return "pin.fill"
+        case .xHistory: return "clock.arrow.circlepath"
         }
     }
     var sevenTV: SevenTVAPI.Category {
@@ -76,7 +81,16 @@ enum BrowseCategory: String, CaseIterable, Identifiable {
         case .trendingWeek: return .trendingWeek
         case .trendingMonth: return .trendingMonth
         case .new: return .new
-        case .xTimeline: return .top
+        case .xFeed, .xTimeline, .xHistory: return .top
+        }
+    }
+    /// Source name on the X server ("For you", the pinned tab, "History"); nil for the other categories.
+    var xRelaySource: String? {
+        switch self {
+        case .xFeed: return "For you"
+        case .xTimeline: return BrowseCategory.xTimelineName
+        case .xHistory: return "History"
+        default: return nil
         }
     }
 }

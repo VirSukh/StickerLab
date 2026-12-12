@@ -2,8 +2,8 @@ import AVFoundation
 import Foundation
 
 /// Sound kept next to a sticker (Documents/Packs/<pack>/<id>.m4a).
-/// WhatsApp packs stay silent: the sound plays in the app and goes into the
-/// "video with sound" made for WhatsApp's sticker creator.
+/// The sound plays in the app, goes into packs sent to WhatsApp (see WhatsAppSound)
+/// and into the "video with sound" for WhatsApp's own sticker creator.
 enum StickerAudio {
     /// Longest sound kept with a sticker (an animated sticker lasts up to 10 s).
     static let maxDuration = 10.0

@@ -81,23 +81,37 @@ enum WhatsAppExporter {
         return problems
     }
 
+    /// Sends the pack, with each sticker's sound (WhatsApp 2.26.48.23 and later plays it,
+    /// older versions add the pack without sounds). Returns how many sounds could not be added.
     @MainActor
-    static func send(_ pack: StickerPack, store: PackStore) throws {
+    @discardableResult
+    static func send(_ pack: StickerPack, store: PackStore) async throws -> Int {
         guard isWhatsAppInstalled else { throw AppError("WhatsApp non risulta installato su questo iPhone.") }
         guard let trayURL = store.trayURL(for: pack), let tray = try? Data(contentsOf: trayURL) else {
             throw AppError("Icona del pacchetto mancante.")
         }
         let limit = pack.animated ? StickerEncoder.animatedLimit : StickerEncoder.staticLimit
         var stickers: [[String: Any]] = []
+        var skippedSounds = 0
         for sticker in pack.stickers {
             let data = try Data(contentsOf: store.fileURL(for: sticker, in: pack))
             guard data.count <= limit else {
                 throw AppError("Uno sticker supera il limite di \(formatBytes(limit)).")
             }
-            stickers.append([
+            var entry: [String: Any] = [
                 "image_data": data.base64EncodedString(),
                 "emojis": sticker.emojis.isEmpty ? ["😀"] : sticker.emojis,
-            ])
+            ]
+            // One bad sound makes WhatsApp reject the whole pack: a sound that cannot be
+            // converted is left out and that sticker goes without it.
+            if let audio = store.audioURL(for: sticker, in: pack) {
+                if let sound = try? await WhatsAppSound.data(for: audio) {
+                    entry["sound_data"] = sound.base64EncodedString()
+                } else {
+                    skippedSounds += 1
+                }
+            }
+            stickers.append(entry)
         }
         let json: [String: Any] = [
             "identifier": pack.whatsAppIdentifier,
@@ -115,5 +129,6 @@ enum WhatsAppExporter {
             options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 60)]
         )
         UIApplication.shared.open(URL(string: "whatsapp://stickerPack")!)
+        return skippedSounds
     }
 }

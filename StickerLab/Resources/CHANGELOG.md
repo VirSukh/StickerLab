@@ -1,3 +1,8 @@
+## 1.5.6
+- Sticker con audio nei pacchetti: con "Aggiungi a WhatsApp" gli sticker che hanno un suono ora suonano anche su WhatsApp (WhatsApp 2.26.48.23 o successivo; le versioni vecchie li aggiungono muti). L'audio viene preparato come chiede WhatsApp (AAC mono, massimo 10 secondi)
+- Suoni: nuova fonte Tuna di Voicemod (tuna.voicemod.net) accanto a MyInstants. Scegli la fonte in alto nella schermata Suoni (anche dall'editor, scheda Audio): suoni in tendenza, ricerca e altri risultati scorrendo in fondo
+- X: le categorie sono quelle del tuo server: Feed (Per te), Memes (la scheda fissata) e Cronologia, ognuna con i suoi contenuti. Tolte Popolari e Nuove, che non funzionavano. Senza server resta la scheda Memes; la ricerca funziona sempre
+
 ## 1.5.5
 - Sticker con audio: l'audio resta salvato con lo sticker (icona altoparlante nel pacchetto). Lo senti nell'anteprima e, tenendo premuto, crei il video per WhatsApp quando vuoi
 - Editor: l'anteprima suona; i video con audio lo tengono in automatico (segue la parte di video scelta); "Sostituisci" e "Salva" mantengono l'audio

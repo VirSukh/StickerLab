@@ -292,7 +292,7 @@ struct PackDetailView: View {
         working = nil
         invalidIDs = Set(problems.map(\.id))
         if problems.isEmpty {
-            send(pack)
+            await send(pack)
         } else {
             problemReport = ProblemReport(problems: problems)
         }
@@ -321,8 +321,19 @@ struct PackDetailView: View {
         }
     }
 
-    private func send(_ pack: StickerPack) {
-        do { try WhatsAppExporter.send(pack, store: store) } catch { errorMessage = error.localizedDescription }
+    private func send(_ pack: StickerPack) async {
+        if pack.stickers.contains(where: { $0.audioFileName != nil }) { working = "Preparazione dei suoni…" }
+        defer { working = nil }
+        do {
+            let skipped = try await WhatsAppExporter.send(pack, store: store)
+            if skipped > 0 {
+                errorMessage = skipped == 1
+                    ? "Un suono non si è potuto convertire: quello sticker è arrivato su WhatsApp senza audio."
+                    : "\(skipped) suoni non si sono potuti convertire: quegli sticker sono arrivati su WhatsApp senza audio."
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 

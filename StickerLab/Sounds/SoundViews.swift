@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// Meme tab: Imgflip templates or MyInstants sounds.
+/// Meme tab: Imgflip templates, green screens or sounds (MyInstants, Tuna).
 struct MemeTabView: View {
     enum Mode: String, CaseIterable, Identifiable {
         case templates, greenScreen, sounds
@@ -38,24 +38,42 @@ struct MemeTabView: View {
 
 // MARK: - Sound list
 
+enum SoundSource: String, CaseIterable, Identifiable {
+    case myInstants, tuna
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .myInstants: return "MyInstants"
+        case .tuna: return "Tuna"
+        }
+    }
+}
+
 struct SoundsView: View {
     /// When set, "Usa" returns the sound instead of opening the sound-sticker screen.
     var onPick: ((SoundItem) -> Void)? = nil
     @ObservedObject private var player = SoundPlayer.shared
 
+    @AppStorage("soundSource") private var source: SoundSource = .myInstants
     @State private var query = ""
     @State private var activeQuery = ""
     @State private var sounds: [SoundItem] = []
     @State private var page = 1
     @State private var hasMore = false
     @State private var loading = false
+    /// Bumped on every reload so answers to an older source/query are dropped.
+    @State private var generation = 0
     @State private var errorMessage: String?
     @State private var selected: SoundItem?
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
-                Text(activeQuery.isEmpty ? "In tendenza in Italia · MyInstants" : "Risultati per \"\(activeQuery)\" · MyInstants")
+                Picker("Fonte", selection: $source) {
+                    ForEach(SoundSource.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(headerText)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,9 +110,21 @@ struct SoundsView: View {
         .onChange(of: query) { value in
             if value.isEmpty && !activeQuery.isEmpty { Task { await reload() } }
         }
+        .onChange(of: source) { _ in
+            player.stop()
+            Task { await reload() }
+        }
         .task { if sounds.isEmpty { await reload() } }
         .onDisappear { player.stop() }
         .sheet(item: $selected) { sound in SoundStickerView(sound: sound) }
+    }
+
+    private var headerText: String {
+        if !activeQuery.isEmpty { return "Risultati per \"\(activeQuery)\" · \(source.label)" }
+        switch source {
+        case .myInstants: return "In tendenza in Italia · MyInstants"
+        case .tuna: return "In tendenza · Tuna (Voicemod)"
+        }
     }
 
     private func reload() async {
@@ -102,6 +132,8 @@ struct SoundsView: View {
         page = 1
         sounds = []
         hasMore = false
+        generation += 1
+        loading = false
         await fetch()
     }
 
@@ -114,19 +146,31 @@ struct SoundsView: View {
     private func fetch() async {
         guard !loading else { return }
         loading = true
-        defer { loading = false }
+        let gen = generation
+        defer { if gen == generation { loading = false } }
+        let source = source
         do {
-            if activeQuery.isEmpty {
-                sounds = try await MyInstantsAPI.trending()
+            if source == .tuna {
+                let result = try await TunaAPI.sounds(activeQuery, page: page)
+                guard gen == generation else { return }
+                let existing = Set(sounds.map(\.id))
+                sounds.append(contentsOf: result.sounds.filter { !existing.contains($0.id) })
+                hasMore = result.hasMore
+            } else if activeQuery.isEmpty {
+                let trending = try await MyInstantsAPI.trending()
+                guard gen == generation else { return }
+                sounds = trending
                 hasMore = false
             } else {
                 let result = try await MyInstantsAPI.search(activeQuery, page: page)
+                guard gen == generation else { return }
                 let existing = Set(sounds.map(\.id))
                 sounds.append(contentsOf: result.sounds.filter { !existing.contains($0.id) })
                 hasMore = result.hasMore
             }
             errorMessage = nil
         } catch {
+            guard gen == generation else { return }
             errorMessage = "Impossibile caricare i suoni.\n\(error.localizedDescription)"
         }
     }
@@ -252,7 +296,7 @@ struct SoundStickerView: View {
                         Label("Scegli questo video dalla galleria", systemImage: "2.circle")
                         Label("Tocca il pulsante audio in alto → Suono originale", systemImage: "3.circle")
                         Label("Invia: chi lo riceve lo tocca per sentirlo e può salvarlo nei preferiti", systemImage: "4.circle")
-                        Text("Gli sticker con audio si creano solo dall'editor di WhatsApp: i pacchetti (\"Aggiungi a WhatsApp\") restano muti.")
+                        Text("Per metterlo in un pacchetto con il suono: crea lo sticker nell'editor, scheda Audio → Suoni, poi \"Aggiungi a WhatsApp\".")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -374,7 +418,7 @@ struct SoundStickerView: View {
     }
 }
 
-/// MyInstants picker used by the editor's Audio tab.
+/// Sound picker (MyInstants, Tuna) used by the editor's Audio tab.
 struct SoundPickerSheet: View {
     let onPick: (SoundItem) -> Void
     @Environment(\.dismiss) private var dismiss

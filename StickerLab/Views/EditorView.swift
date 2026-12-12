@@ -758,7 +758,7 @@ struct EditorView: View {
                 Button {
                     showSoundPicker = true
                 } label: {
-                    Label("Suoni MyInstants", systemImage: "music.note.list")
+                    Label("Suoni (MyInstants, Tuna)", systemImage: "music.note.list")
                 }
                 Button {
                     showAudioImporter = true
@@ -784,7 +784,7 @@ struct EditorView: View {
                     Slider(value: $clipDuration, in: 1...StickerAudio.maxDuration, onEditingChanged: { editing in
                         if !editing { restartPreviewSound() }
                     })
-                    Text("Con \"Salva\" l'audio resta collegato allo sticker: lo senti nell'app e puoi creare il video per WhatsApp anche dopo, tenendo premuto lo sticker nel pacchetto.")
+                    Text("Con \"Salva\" l'audio resta collegato allo sticker: lo senti nell'app e suona anche su WhatsApp quando aggiungi il pacchetto (fino a 10 s).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -815,7 +815,7 @@ struct EditorView: View {
                 }
             }
 
-            Text("WhatsApp non accetta l'audio nei pacchetti: lì lo sticker arriva muto. Per uno sticker che suona su WhatsApp crea il video (max 5 s) e poi in WhatsApp: icona sticker → Crea → scegli il video → pulsante audio → Suono originale.")
+            Text("Con \"Aggiungi a WhatsApp\" lo sticker arriva con il suo audio (serve WhatsApp aggiornato: 2.26.48.23 o successivo, le versioni vecchie lo aggiungono muto). Il video serve solo se vuoi crearlo dall'editor di WhatsApp: icona sticker → Crea → scegli il video → pulsante audio → Suono originale.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

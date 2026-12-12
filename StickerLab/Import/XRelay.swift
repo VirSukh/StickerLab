@@ -128,13 +128,14 @@ enum XRelay {
 
     static let pageSize = 60
 
-    static func timeline(page: Int) async throws -> (emotes: [EmoteItem], hasMore: Bool) {
-        let result = try await call({
-            try request("api/timeline", query: [
-                URLQueryItem(name: "offset", value: String((page - 1) * pageSize)),
-                URLQueryItem(name: "limit", value: String(pageSize)),
-            ])
-        }, as: Page.self)
+    /// One source of the server: "For you", the pinned tab or "History".
+    static func timeline(source: String, page: Int) async throws -> (emotes: [EmoteItem], hasMore: Bool) {
+        let query = [
+            URLQueryItem(name: "source", value: source),
+            URLQueryItem(name: "offset", value: String((page - 1) * pageSize)),
+            URLQueryItem(name: "limit", value: String(pageSize)),
+        ]
+        let result = try await call({ try request("api/timeline", query: query) }, as: Page.self)
         if result.items.isEmpty, page == 1, let error = result.error, !error.isEmpty {
             throw AppError("Server X: \(error)")
         }
@@ -146,13 +147,9 @@ enum XRelay {
                 return post
             }, as: More.self)
             if more.added > 0 {
-                let again = try await call({
-                    try request("api/timeline", query: [
-                        URLQueryItem(name: "offset", value: String((page - 1) * pageSize)),
-                        URLQueryItem(name: "limit", value: String(pageSize)),
-                    ])
-                }, as: Page.self)
-                return (again.items.compactMap(emote), true)
+                let again = try await call({ try request("api/timeline", query: query) }, as: Page.self)
+                // Other sources may have grown instead of this one: stop when nothing new is here.
+                return (again.items.compactMap(emote), !again.items.isEmpty)
             }
             return ([], false)
         }

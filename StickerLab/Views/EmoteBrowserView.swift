@@ -188,7 +188,7 @@ struct EmoteBrowserView: View {
                 .padding(.vertical, 4)
             }
         }
-        .opacity(activeQuery.isEmpty || source == .x ? 1 : 0.5)
+        .opacity(activeQuery.isEmpty ? 1 : 0.5)
     }
 
     private func tap(_ emote: EmoteItem) {
@@ -204,6 +204,11 @@ struct EmoteBrowserView: View {
     }
 
     private func reload() async {
+        // X's categories depend on the server being set up (Settings can change it meanwhile).
+        if !source.categories.contains(category) {
+            category = source.categories[0] // reloads
+            return
+        }
         activeQuery = query.trimmed
         page = 1
         emotes = []
@@ -223,10 +228,10 @@ struct EmoteBrowserView: View {
 
     /// Your X server (Impostazioni → Server X). nil when it cannot be reached
     /// (e.g. away from home without Tailscale): the app then asks X itself.
-    private func relayed(timeline: Bool) async throws -> (emotes: [EmoteItem], hasMore: Bool)? {
+    private func relayed(source: String?) async throws -> (emotes: [EmoteItem], hasMore: Bool)? {
         do {
-            if timeline { return try await XRelay.timeline(page: page) }
-            return try await XRelay.search(activeQuery, page: page, latest: category == .new)
+            if let source { return try await XRelay.timeline(source: source, page: page) }
+            return try await XRelay.search(activeQuery, page: page, latest: false)
         } catch let error as URLError where error.code != .cancelled {
             notice = "Server X non raggiungibile: uso X direttamente (più lento)."
             return nil
@@ -274,13 +279,15 @@ struct EmoteBrowserView: View {
                 more = response.hasMore
             case .x:
                 let response: (emotes: [EmoteItem], hasMore: Bool)
-                let timeline = activeQuery.isEmpty && category == .xTimeline
-                if XRelay.isConfigured, let fromServer = try await relayed(timeline: timeline) {
+                let xSource = activeQuery.isEmpty ? category.xRelaySource : nil
+                if XRelay.isConfigured, let fromServer = try await relayed(source: xSource) {
                     response = fromServer
-                } else if timeline {
+                } else if xSource == nil {
+                    response = try await XGifSearch.shared.search(activeQuery, page: page, latest: false)
+                } else if category == .xTimeline {
                     response = try await XGifSearch.shared.timeline(tab: BrowseCategory.xTimelineName, page: page)
                 } else {
-                    response = try await XGifSearch.shared.search(activeQuery, page: page, latest: category == .new)
+                    throw AppError("Feed e Cronologia arrivano dal tuo server X, che ora non risponde. Intanto prova \"\(BrowseCategory.xTimelineName)\".")
                 }
                 result = response.emotes
                 more = response.hasMore

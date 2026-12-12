@@ -166,11 +166,12 @@ enum ResponseCache {
     }
 
     /// Fresh cache if younger than `maxAge`, otherwise network (falling back to stale cache on errors).
-    static func fetchJSON(_ url: URL, maxAge: TimeInterval) async throws -> Any {
+    static func fetchJSON(_ url: URL, maxAge: TimeInterval, headers: [String: String] = [:]) async throws -> Any {
         if let hit = cached(url), hit.age < maxAge { return hit.json }
         do {
             var request = URLRequest(url: url)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
+            for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
             request.timeoutInterval = 45
             let (data, response) = try await Downloader.session.data(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
