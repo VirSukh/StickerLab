@@ -22,7 +22,7 @@ enum WhatsAppSound {
     /// sticker sounds get a new file name whenever they change.
     static func data(for source: URL) async throws -> Data {
         let size = (try? FileManager.default.attributesOfItem(atPath: source.path))?[.size] as? Int ?? 0
-        let cached = cacheFolder.appendingPathComponent("\(source.deletingPathExtension().lastPathComponent)-\(size).opus")
+        let cached = cacheFolder.appendingPathComponent("\(source.deletingPathExtension().lastPathComponent)-\(size)-v2.opus")
         if let data = try? Data(contentsOf: cached), !data.isEmpty { return data }
 
         let data: Data

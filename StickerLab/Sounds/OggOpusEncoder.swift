@@ -15,7 +15,11 @@ enum OggOpusEncoder {
         let samples = try await readMono48k(source, maxDuration: maxDuration)
         guard !samples.isEmpty else { throw AppError("Suono vuoto.") }
         let packets = try opusPackets(samples)
-        guard !packets.isEmpty else { throw AppError("Codifica Opus non riuscita.") }
+        // Anything WhatsApp could not decode rejects the whole pack: on doubt, M4A instead.
+        guard !packets.isEmpty, packets.allSatisfy({ samplesIn($0) > 0 }),
+              packets.reduce(0, { $0 + samplesIn($1) }) > Int(preSkip) else {
+            throw AppError("Codifica Opus non riuscita.")
+        }
         return oggFile(packets: packets, sampleCount: samples.count)
     }
 
@@ -146,8 +150,11 @@ enum OggOpusEncoder {
         file.append(page(packets: [tags], granule: 0, serial: serial, sequence: &sequence, flags: 0))
 
         // Audio: about one second of packets per page (a page holds at most 255 lacing values).
-        let finalGranule = UInt64(preSkip) + UInt64(sampleCount)
-        var granule = UInt64(preSkip) // the decoder drops the first preSkip samples
+        // Granule positions count every decoded sample, pre-skip included (RFC 7845 §4),
+        // taken from each packet's own TOC; the last page may only trim, never extend.
+        let decoded = packets.reduce(UInt64(0)) { $0 + UInt64(samplesIn($1)) }
+        let finalGranule = min(UInt64(preSkip) + UInt64(sampleCount), decoded)
+        var granule: UInt64 = 0
         var index = 0
         while index < packets.count {
             var group: [Data] = []
@@ -157,14 +164,36 @@ enum OggOpusEncoder {
                 if lacing + needed > 255 { break }
                 lacing += needed
                 group.append(packets[index])
+                granule += UInt64(samplesIn(packets[index]))
                 index += 1
             }
-            granule += UInt64(group.count) * UInt64(frameSize)
             let last = index >= packets.count
-            file.append(page(packets: group, granule: last ? finalGranule : min(granule, finalGranule),
+            file.append(page(packets: group, granule: last ? finalGranule : granule,
                              serial: serial, sequence: &sequence, flags: last ? 0x04 : 0))
         }
         return file
+    }
+
+    /// Samples (at 48 kHz) an Opus packet decodes to, from its TOC byte (RFC 6716 §3.1); 0 if malformed.
+    static func samplesIn(_ packet: Data) -> Int {
+        guard let toc = packet.first else { return 0 }
+        let config = Int(toc >> 3)
+        let frame: Int
+        switch config {
+        case 0...11: frame = [480, 960, 1920, 2880][config % 4]      // SILK: 10/20/40/60 ms
+        case 12...15: frame = [480, 960][config % 2]                 // Hybrid: 10/20 ms
+        default: frame = [120, 240, 480, 960][(config - 16) % 4]     // CELT: 2.5/5/10/20 ms
+        }
+        let frames: Int
+        switch toc & 0x03 {
+        case 0: frames = 1
+        case 1, 2: frames = 2
+        default:
+            guard packet.count >= 2 else { return 0 }
+            frames = Int(packet[packet.startIndex + 1] & 0x3F)
+        }
+        let total = frame * frames
+        return total > 0 && total <= 5760 ? total : 0 // at most 120 ms per packet
     }
 
     private static func page(packets: [Data], granule: UInt64, serial: UInt32, sequence: inout UInt32, flags: UInt8) -> Data {

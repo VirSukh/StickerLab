@@ -1,3 +1,6 @@
+## 1.5.8
+- Sticker con audio: corretto l'errore "There was a problem importing" di WhatsApp sui pacchetti con suoni. Il file Opus dichiarava qualche millisecondo di audio in più di quello che conteneva e WhatsApp scartava tutto il pacchetto. Se un suono non viene codificato bene in Opus, ora si usa l'M4A
+
 ## 1.5.7
 - Sticker con audio nei pacchetti: il suono ora è in Opus (come gli sticker con suono di WhatsApp), così dovrebbe sentirlo anche chi riceve lo sticker, non solo tu nell'anteprima. Se avevi già aggiunto il pacchetto, eliminalo da WhatsApp e aggiungilo di nuovo
 - Video: vengono presi per intero (fino ai 10 secondi di WhatsApp) invece che solo i primi 3, sia nell'editor sia nelle importazioni senza editor. Puoi sempre accorciarli dall'editor
