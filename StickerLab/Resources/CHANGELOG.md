@@ -1,3 +1,7 @@
+## 1.6.0
+- Emote: "Seleziona" ora mostra una barra in basso sempre visibile con "Crea pacchetto". La selezione resta mentre cambi fonte e categoria, così puoi mettere nello stesso pacchetto emote di 7TV, FFZ, GIPHY e X (la barra mostra quante ne hai prese da ciascuna). Dal menu ⋯ puoi selezionare tutte quelle visibili, deselezionare la lista attuale o svuotare tutto
+- "Crea pacchetto" parte sempre da un pacchetto nuovo (nome suggerito dalla lista o dalla fonte; si può scegliere comunque un pacchetto esistente). Oltre 30 sticker vengono creati più pacchetti
+
 ## 1.5.9
 - LiveContainer: "Aggiungi a WhatsApp" ora funziona anche dentro LiveContainer, che faceva risultare WhatsApp non installato. L'app prova direttamente ad aprire WhatsApp e mostra un errore solo se non ci riesce. In Impostazioni, dentro LiveContainer, la voce WhatsApp dice "Non verificabile qui"
 

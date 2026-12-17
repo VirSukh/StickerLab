@@ -17,14 +17,41 @@ struct EmoteBrowserView: View {
     @State private var errorMessage: String?
     @State private var notice: String?
     @State private var selecting = false
-    @State private var selected: [EmoteItem] = []
+    /// Kept while switching source and category, so one pack can mix 7TV, FFZ, GIPHY and X.
+    @State private var picks: [Pick] = []
     /// Identifies the current list: answers for an older one are dropped.
     @State private var requestID = 0
     @State private var needsXLogin = false
     @State private var showXLogin = false
 
+    struct Pick: Equatable {
+        let emote: EmoteItem
+        let source: EmoteSource
+        /// Name suggested for the pack, from the list it was picked in.
+        let listName: String
+    }
+    private static let maxPicks = 120
+
     private var packName: String {
         activeQuery.isEmpty ? "\(source.label) \(category.label)" : activeQuery
+    }
+
+    private func isPicked(_ emote: EmoteItem) -> Bool { picks.contains { $0.emote.id == emote.id } }
+
+    /// One list: its name; one source: the source; else a mixed pack.
+    private var picksPackName: String {
+        let lists = Set(picks.map(\.listName))
+        if lists.count == 1, let name = lists.first { return name }
+        let sources = Set(picks.map(\.source))
+        if sources.count == 1, let only = sources.first { return only.label }
+        return "Emote mix"
+    }
+
+    private var picksSummary: String {
+        EmoteSource.allCases.compactMap { item -> String? in
+            let count = picks.filter { $0.source == item }.count
+            return count == 0 ? nil : "\(item.label) \(count)"
+        }.joined(separator: " · ")
     }
 
     var body: some View {
@@ -76,7 +103,7 @@ struct EmoteBrowserView: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: source == .x ? 150 : 96), spacing: 12)], spacing: 16) {
                 ForEach(emotes) { emote in
-                    EmoteCell(emote: emote, selected: selected.contains(emote))
+                    EmoteCell(emote: emote, selected: isPicked(emote))
                         .onTapGesture { tap(emote) }
                         .contextMenu {
                             QuickSaveMenu(media: emote.remote, newPackName: packName, store: store, app: app)
@@ -129,25 +156,18 @@ struct EmoteBrowserView: View {
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(selecting ? "Fine" : "Seleziona") {
-                    selecting.toggle()
-                    if !selecting { selected = [] }
-                }
-            }
-            ToolbarItem(placement: .bottomBar) {
-                if selecting {
-                    Button {
-                        let picks = selected
-                        selecting = false
-                        selected = []
-                        let name = packName
-                        Task { await app.download(picks.map(\.remote), packName: name) }
-                    } label: {
-                        Text(selected.isEmpty ? "Tocca le emote da importare" : "Importa \(selected.count) emote").bold()
+                Button {
+                    withAnimation(.spring(response: 0.3)) {
+                        selecting.toggle()
+                        if !selecting { picks = [] }
                     }
-                    .disabled(selected.isEmpty)
+                } label: {
+                    Text(selecting ? "Annulla" : "Seleziona")
                 }
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if selecting { selectionBar.transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .onChange(of: source) { newSource in
             if newSource.categories.contains(category) {
@@ -164,6 +184,81 @@ struct EmoteBrowserView: View {
         .task {
             if emotes.isEmpty { await reload() }
         }
+    }
+
+    /// Always visible while selecting (a bottom toolbar can hide behind the tab bar).
+    private var selectionBar: some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(picks.isEmpty ? "Tocca per selezionare" : "\(picks.count) selezionati")
+                        .font(.subheadline.weight(.semibold))
+                    Text(picks.isEmpty ? "Puoi cambiare fonte e categoria: la selezione resta" : picksSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Menu {
+                    Button {
+                        selectAllVisible()
+                    } label: {
+                        Label("Seleziona tutti quelli visibili", systemImage: "checkmark.circle.badge.plus")
+                    }
+                    .disabled(emotes.isEmpty || picks.count >= Self.maxPicks)
+                    Button {
+                        picks.removeAll { pick in emotes.contains { $0.id == pick.emote.id } }
+                    } label: {
+                        Label("Deseleziona questa lista", systemImage: "minus.circle")
+                    }
+                    Button(role: .destructive) {
+                        picks = []
+                    } label: {
+                        Label("Svuota selezione", systemImage: "xmark.circle")
+                    }
+                    .disabled(picks.isEmpty)
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title3)
+                }
+            }
+            Button {
+                createPack()
+            } label: {
+                Label(
+                    picks.isEmpty ? "Crea pacchetto" : "Crea pacchetto con \(picks.count)",
+                    systemImage: "plus.square.on.square"
+                )
+                .bold()
+                .frame(maxWidth: .infinity)
+            }
+            .glassButton(prominent: true)
+            .disabled(picks.isEmpty)
+            if picks.count > StickerPack.maxStickers {
+                Text("Oltre \(StickerPack.maxStickers) sticker vengono creati più pacchetti.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .glassCard(cornerRadius: 24)
+        .padding(.horizontal)
+        .padding(.bottom, 6)
+    }
+
+    private func selectAllVisible() {
+        for emote in emotes where !isPicked(emote) {
+            guard picks.count < Self.maxPicks else { break }
+            picks.append(Pick(emote: emote, source: source, listName: packName))
+        }
+    }
+
+    /// Downloads the picks and opens the batch import on a new pack.
+    private func createPack() {
+        let medias = picks.map(\.emote.remote)
+        let name = picksPackName
+        withAnimation { selecting = false }
+        picks = []
+        Task { await app.download(medias, packName: name, newPack: true) }
     }
 
     private var categoryBar: some View {
@@ -193,10 +288,12 @@ struct EmoteBrowserView: View {
 
     private func tap(_ emote: EmoteItem) {
         if selecting {
-            if let index = selected.firstIndex(of: emote) {
-                selected.remove(at: index)
-            } else if selected.count < 120 {
-                selected.append(emote)
+            if let index = picks.firstIndex(where: { $0.emote.id == emote.id }) {
+                picks.remove(at: index)
+            } else if picks.count < Self.maxPicks {
+                picks.append(Pick(emote: emote, source: source, listName: packName))
+            } else {
+                app.toast = "Massimo \(Self.maxPicks) alla volta"
             }
         } else {
             Task { await app.download([emote.remote], packName: nil) }

@@ -55,7 +55,7 @@ struct BatchImportView: View {
                         Button("Importa tutto") { Task { await run() } }.bold()
                     }
                 } footer: {
-                    Text("Ogni elemento viene adattato a 512×512 automaticamente (dai video vengono presi i primi 3 secondi). Oltre 30 sticker viene creato un pacchetto aggiuntivo. Per ritocchi apri gli elementi uno alla volta.")
+                    Text("Ogni elemento viene adattato a 512×512 automaticamente (i video fino a 10 secondi). Oltre 30 sticker viene creato un pacchetto aggiuntivo. Per ritocchi apri gli elementi uno alla volta.")
                 }
                 .glassRows()
             }
@@ -73,7 +73,7 @@ struct BatchImportView: View {
                 configured = true
                 newName = request.suggestedPackName ?? ""
                 newAnimated = request.suggestedAnimated
-                if let preferred = app.preferredPackID, store.pack(id: preferred) != nil { target = preferred }
+                if !request.newPack, let preferred = app.preferredPackID, store.pack(id: preferred) != nil { target = preferred }
             }
         }
         .interactiveDismissDisabled(running)

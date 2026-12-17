@@ -30,6 +30,8 @@ struct BatchRequest: Identifiable {
     let items: [ImportItem]
     var suggestedPackName: String?
     var suggestedAnimated: Bool
+    /// Start on "Nuovo pacchetto" instead of the last pack used.
+    var newPack = false
 }
 
 @MainActor
@@ -65,16 +67,16 @@ final class AppState: ObservableObject {
     /// Navigation path of the Packs tab.
     @Published var packsPath: [UUID] = []
 
-    func open(_ items: [ImportItem], packName: String? = nil) {
+    func open(_ items: [ImportItem], packName: String? = nil, newPack: Bool = false) {
         guard !items.isEmpty else { return }
-        if items.count == 1 {
+        if items.count == 1 && !newPack {
             editorItem = items[0]
         } else {
             let animated = items.contains { item in
                 let kind = MediaDecoder.sniff(item.fileURL)
                 return kind == .video || kind == .gif || (kind == .webp && WebPCodec.isAnimated(fileURL: item.fileURL))
             }
-            batchRequest = BatchRequest(items: items, suggestedPackName: packName, suggestedAnimated: animated)
+            batchRequest = BatchRequest(items: items, suggestedPackName: packName, suggestedAnimated: animated, newPack: newPack)
         }
     }
 
@@ -86,7 +88,8 @@ final class AppState: ObservableObject {
         }
     }
 
-    func download(_ medias: [RemoteMedia], packName: String? = nil) async {
+    /// `newPack`: the batch import starts on a new pack, even for a single item.
+    func download(_ medias: [RemoteMedia], packName: String? = nil, newPack: Bool = false) async {
         guard !medias.isEmpty else { return }
         var items: [ImportItem] = []
         var failures: [String] = []
@@ -107,7 +110,7 @@ final class AppState: ObservableObject {
         if !failures.isEmpty {
             alertMessage = "\(failures.count) elementi non scaricati.\n" + failures.prefix(5).joined(separator: "\n")
         }
-        open(items, packName: packName)
+        open(items, packName: packName, newPack: newPack)
     }
 
     /// Downloads the original file (video, GIF or picture) into Photos, unchanged.
