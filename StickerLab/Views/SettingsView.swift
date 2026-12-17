@@ -194,7 +194,8 @@ struct SettingsView: View {
                 }
                 LabeledContent("Pacchetti", value: "\(store.packs.count)")
                 LabeledContent("Sticker", value: "\(store.packs.reduce(0) { $0 + $1.stickers.count })")
-                LabeledContent("WhatsApp", value: WhatsAppExporter.isWhatsAppInstalled ? "Installato" : "Non trovato")
+                LabeledContent("WhatsApp", value: WhatsAppExporter.isWhatsAppInstalled ? "Installato"
+                    : WhatsAppExporter.isHosted ? "Non verificabile qui" : "Non trovato")
             }
             .glassRows()
         }

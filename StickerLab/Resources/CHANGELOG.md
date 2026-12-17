@@ -1,3 +1,6 @@
+## 1.5.9
+- LiveContainer: "Aggiungi a WhatsApp" ora funziona anche dentro LiveContainer, che faceva risultare WhatsApp non installato. L'app prova direttamente ad aprire WhatsApp e mostra un errore solo se non ci riesce. In Impostazioni, dentro LiveContainer, la voce WhatsApp dice "Non verificabile qui"
+
 ## 1.5.8
 - Sticker con audio: corretto l'errore "There was a problem importing" di WhatsApp sui pacchetti con suoni. Il file Opus dichiarava qualche millisecondo di audio in più di quello che conteneva e WhatsApp scartava tutto il pacchetto. Se un suono non viene codificato bene in Opus, ora si usa l'M4A
 

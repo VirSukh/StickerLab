@@ -57,8 +57,18 @@ enum StickerValidator {
 enum WhatsAppExporter {
     static let pasteboardType = "net.whatsapp.third-party.sticker-pack"
 
+    /// Only a hint: under LiveContainer (and similar hosts) `canOpenURL` checks the host's
+    /// LSApplicationQueriesSchemes, which lacks `whatsapp`, so it says false even when
+    /// WhatsApp is installed. Sending never relies on it: it just tries to open WhatsApp.
     static var isWhatsAppInstalled: Bool {
         UIApplication.shared.canOpenURL(URL(string: "whatsapp://")!)
+    }
+
+    /// True when StickerLab runs inside another app (LiveContainer and the like).
+    static var isHosted: Bool {
+        let bundle = Bundle.main.bundleURL.path
+        return bundle.contains("LiveContainer") || bundle.contains("/Documents/Applications/")
+            || Bundle.main.bundleIdentifier?.hasPrefix("com.kdt.livecontainer") == true
     }
 
     @MainActor
@@ -86,7 +96,6 @@ enum WhatsAppExporter {
     @MainActor
     @discardableResult
     static func send(_ pack: StickerPack, store: PackStore) async throws -> Int {
-        guard isWhatsAppInstalled else { throw AppError("WhatsApp non risulta installato su questo iPhone.") }
         guard let trayURL = store.trayURL(for: pack), let tray = try? Data(contentsOf: trayURL) else {
             throw AppError("Icona del pacchetto mancante.")
         }
@@ -128,7 +137,9 @@ enum WhatsAppExporter {
             [[pasteboardType: data]],
             options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 60)]
         )
-        _ = await UIApplication.shared.open(URL(string: "whatsapp://stickerPack")!)
+        guard await UIApplication.shared.open(URL(string: "whatsapp://stickerPack")!) else {
+            throw AppError("Impossibile aprire WhatsApp: controlla che sia installato su questo iPhone.")
+        }
         return skippedSounds
     }
 }
