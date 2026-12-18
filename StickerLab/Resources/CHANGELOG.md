@@ -1,3 +1,7 @@
+## 1.6.1
+- X: la ricerca dalla barra ora trova di nuovo GIF e video. Se il tuo server X non trova niente (o non risponde), l'app cerca direttamente su X con il tuo account e te lo segnala in alto
+- Server X: la ricerca usa gli stessi filtri dell'app e include anche i video (va aggiornato il server)
+
 ## 1.6.0
 - Emote: "Seleziona" ora mostra una barra in basso sempre visibile con "Crea pacchetto". La selezione resta mentre cambi fonte e categoria, così puoi mettere nello stesso pacchetto emote di 7TV, FFZ, GIPHY e X (la barra mostra quante ne hai prese da ciascuna). Dal menu ⋯ puoi selezionare tutte quelle visibili, deselezionare la lista attuale o svuotare tutto
 - "Crea pacchetto" parte sempre da un pacchetto nuovo (nome suggerito dalla lista o dalla fonte; si può scegliere comunque un pacchetto esistente). Oltre 30 sticker vengono creati più pacchetti

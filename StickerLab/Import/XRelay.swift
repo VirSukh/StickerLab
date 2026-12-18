@@ -165,6 +165,9 @@ enum XRelay {
                 URLQueryItem(name: "page", value: String(page)),
             ])
         }, as: Page.self)
+        if result.items.isEmpty, page == 1, let error = result.error, !error.isEmpty {
+            throw AppError(error)
+        }
         return (result.items.compactMap(emote), result.hasMore)
     }
 

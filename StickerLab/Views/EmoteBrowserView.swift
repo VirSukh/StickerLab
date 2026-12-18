@@ -23,6 +23,8 @@ struct EmoteBrowserView: View {
     @State private var requestID = 0
     @State private var needsXLogin = false
     @State private var showXLogin = false
+    /// The X server found nothing for this search: it goes on in the app, on X itself.
+    @State private var xSearchInApp = false
 
     struct Pick: Equatable {
         let emote: EmoteItem
@@ -313,6 +315,7 @@ struct EmoteBrowserView: View {
         notice = nil
         errorMessage = nil
         needsXLogin = false
+        xSearchInApp = false
         requestID += 1
         await fetch()
     }
@@ -377,7 +380,27 @@ struct EmoteBrowserView: View {
             case .x:
                 let response: (emotes: [EmoteItem], hasMore: Bool)
                 let xSource = activeQuery.isEmpty ? category.xRelaySource : nil
-                if XRelay.isConfigured, let fromServer = try await relayed(source: xSource) {
+                var fromServer: (emotes: [EmoteItem], hasMore: Bool)?
+                if XRelay.isConfigured, !(xSource == nil && xSearchInApp) {
+                    if xSource == nil {
+                        // Search: when the server finds nothing or fails, the app asks X itself.
+                        do {
+                            fromServer = try await relayed(source: nil)
+                        } catch let error where !(error is CancellationError) && page == 1 {
+                            guard id == requestID else { return }
+                            notice = "Server X: \(error.localizedDescription) Cerco direttamente su X."
+                        }
+                        guard id == requestID else { return }
+                        if page == 1, fromServer?.emotes.isEmpty == true {
+                            notice = "Il server X non ha trovato niente: cerco direttamente su X."
+                            fromServer = nil
+                        }
+                        if page == 1, fromServer == nil { xSearchInApp = true }
+                    } else {
+                        fromServer = try await relayed(source: xSource)
+                    }
+                }
+                if let fromServer {
                     response = fromServer
                 } else if xSource == nil {
                     response = try await XGifSearch.shared.search(activeQuery, page: page, latest: false)
