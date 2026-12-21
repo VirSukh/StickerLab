@@ -142,17 +142,30 @@ enum MediaDecoder {
         generator.requestedTimeToleranceAfter = tolerance
 
         let step = 1.0 / fps
+        let begin = max(0, start)
+        let stop = max(end, begin + step)
+        let count = min(maxFrames, max(1, Int(ceil((stop - begin) / step - 0.001))))
+        // The animation must last exactly as long as the part of the video (and of its sound):
+        // a frame that cannot be read keeps the previous one on screen instead of being dropped,
+        // and the last frame ends at `stop`. Dropped frames made the sticker shorter than its sound.
         var frames: [CGImage] = []
-        var t = max(0, start)
-        let stop = max(end, t + step)
-        while t < stop - 0.001 && frames.count < maxFrames {
+        var durations: [Double] = []
+        var missingAtStart = 0.0
+        for index in 0..<count {
+            let t = begin + Double(index) * step
+            let duration = min(step, stop - t)
             let time = CMTime(seconds: t, preferredTimescale: 600)
             if let result = try? await generator.image(at: time) {
                 frames.append(result.image)
+                durations.append(duration + missingAtStart)
+                missingAtStart = 0
+            } else if durations.isEmpty {
+                missingAtStart += duration
+            } else {
+                durations[durations.count - 1] += duration
             }
-            t += step
         }
         guard !frames.isEmpty else { throw AppError("Impossibile estrarre fotogrammi dal video.") }
-        return DecodedMedia(frames: frames, durations: Array(repeating: step, count: frames.count))
+        return DecodedMedia(frames: frames, durations: durations)
     }
 }

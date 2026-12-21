@@ -213,16 +213,19 @@ struct EditorView: View {
             ZStack {
                 Checkerboard()
                 if let previewMedia {
+                    // With a sound playing, the animation follows the sound's clock: it waits for it
+                    // to start (a phone video takes a moment to load) and restarts with every loop.
+                    let clock: () -> Double? = { player.playbackTime(for: Self.previewSoundID) }
                     if settings.shimmer && settings.effect.canShimmer {
                         AnimatedMediaView(media: previewMedia, renderTimed: { frame, time in
                             var current = settings
                             current.phase = time / StickerPipeline.shimmerCycle
                             return StickerRenderer.render(frame, current, size: 384)
-                        })
+                        }, clock: clock)
                     } else {
-                        AnimatedMediaView(media: previewMedia) { frame in
+                        AnimatedMediaView(media: previewMedia, render: { frame in
                             StickerRenderer.render(frame, settings, size: 384)
-                        }
+                        }, clock: clock)
                     }
                 }
                 if tab == .text, let index = selectedIndex {

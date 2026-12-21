@@ -335,7 +335,8 @@ struct SoundStickerView: View {
         ZStack {
             Color(uiColor: background.color)
             if let media {
-                AnimatedMediaView(media: media) { StickerRenderer.render($0, EditSettings(), size: 384) }
+                AnimatedMediaView(media: media, render: { StickerRenderer.render($0, EditSettings(), size: 384) },
+                                  clock: { player.playbackTime(for: "local") })
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "photo.badge.plus").font(.largeTitle)

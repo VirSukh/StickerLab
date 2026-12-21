@@ -71,6 +71,17 @@ final class SoundPlayer: ObservableObject {
     @Published private(set) var playingID: String?
     private var player: AVPlayer?
     private var endObserver: NSObjectProtocol?
+    private var loopStart: Double = 0
+
+    /// Seconds played since the start of the chosen part of the sound playing as `id`
+    /// (nil when it is not playing). Animations follow this clock to stay in sync with the
+    /// sound, also while the file is still loading or the loop is seeking back.
+    func playbackTime(for id: String) -> Double? {
+        guard playingID == id, let player else { return nil }
+        let seconds = player.currentTime().seconds
+        guard seconds.isFinite else { return 0 }
+        return max(0, seconds - loopStart)
+    }
 
     func toggle(_ sound: SoundItem) {
         if playingID == sound.id {
@@ -91,6 +102,7 @@ final class SoundPlayer: ObservableObject {
             item.forwardPlaybackEndTime = CMTime(seconds: max(0, start) + duration, preferredTimescale: 600)
         }
         let player = AVPlayer(playerItem: item)
+        loopStart = max(0, start)
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
         ) { [weak self, weak player] _ in

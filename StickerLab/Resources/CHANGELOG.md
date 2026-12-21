@@ -1,3 +1,8 @@
+## 1.6.2
+- Video dal telefono con audio: immagine e suono ora restano a tempo. Nell'anteprima l'animazione segue l'audio: aspetta che parta (i video della galleria ci mettono un attimo a caricarsi) e ricomincia con lui a ogni giro, invece di andare per conto suo
+- Anteprima dello sticker salvato: l'audio parte quando l'animazione è pronta, non più durante il caricamento
+- Salvataggio ed esportazione: i fotogrammi del video che non si riescono a leggere non vengono più saltati (lo sticker risultava più corto del suo audio) e l'animazione dura esattamente quanto il pezzo di audio
+
 ## 1.6.1
 - X: la ricerca dalla barra ora trova di nuovo GIF e video. Se il tuo server X non trova niente (o non risponde), l'app cerca direttamente su X con il tuo account e te lo segnala in alto
 - Server X: la ricerca usa gli stessi filtri dell'app e include anche i video (va aggiornato il server)

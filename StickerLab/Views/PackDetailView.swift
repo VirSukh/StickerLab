@@ -413,7 +413,12 @@ struct StickerPreviewView: View {
             VStack(spacing: 16) {
                 ZStack {
                     Checkerboard()
-                    if let media { AnimatedMediaView(media: media) } else { ProgressView() }
+                    if let media {
+                        // Follows the sound's clock, so picture and sound start and loop together.
+                        AnimatedMediaView(media: media, clock: { player.playbackTime(for: Self.soundID) })
+                    } else {
+                        ProgressView()
+                    }
                 }
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -446,10 +451,12 @@ struct StickerPreviewView: View {
         .presentationDetents([.medium, .large])
         .onDisappear { if player.playingID == Self.soundID { player.stop() } }
         .task {
+            // The sound starts once the animation is ready, not during the loading.
+            if let data = try? Data(contentsOf: url) {
+                size = data.count
+                media = await Task.detached { WebPCodec.decode(data) }.value
+            }
             if let audioURL { player.play(id: Self.soundID, url: audioURL, loop: true) }
-            guard let data = try? Data(contentsOf: url) else { return }
-            size = data.count
-            media = await Task.detached { WebPCodec.decode(data) }.value
         }
     }
 }
